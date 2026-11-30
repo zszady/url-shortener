@@ -60,7 +60,7 @@ URL Shortener to aplikacja full-stack: jednostronicowy frontend (React + TypeScr
 | 17 | Niespójność schematu: tabela w README mówi `BIGSERIAL`, przykład changesetu używa `BIGINT` + `autoIncrement`. Unikalny indeks na `code` jest wymieniony osobno, choć `unique: true` już go tworzy. | Niski. | Zostać przy changesecie (`BIGINT autoIncrement` → w PostgreSQL kolumna identity) i encji z `GenerationType.IDENTITY`. Nie tworzyć drugiego indeksu – constraint `UNIQUE` wystarczy; nadać mu nazwę (`uq_short_url_code`). |
 | 18 | `includeAll` w changelogu głównym: kolejność zależy od sortowania nazw plików, a dokumentacja Liquibase odradza `includeAll` przy dłuższym życiu projektu. | Niski. | Zostać przy `includeAll` (jak w README) z prefiksami `001-`, `002-`… **albo** jawnie `include` każdy plik. Rekomendacja: jawne `include` – czytelniej dla początkującego. Decyzję wpisać do README. |
 | 19 | Brak informacji, jak frontend jest serwowany poza trybem dev (docker / build produkcyjny). Wdrożenie produkcyjne jest poza zakresem. | Niski. | MVP: tylko tryb dev (Vite + proxy). Opcjonalnie po MVP: obraz nginx z `dist/` i proxy `/api` + `/{code}` do backendu w docker-compose. |
-| 20 | Nie podano pakietu bazowego Javy ani `group` w Gradle (`.../urlshortener/`). | Niski. | Przyjąć np. `com.example.urlshortener` (albo własną domenę odwróconą) i wpisać do README/CLAUDE.md. |
+| 20 | Nie podano pakietu bazowego Javy ani `group` w Gradle (`.../urlshortener/`). | Niski. | Przyjęto `pl.zsz.urlshortener` (`group = pl.zsz`). Wpisać do README/CLAUDE.md. |
 | 21 | Brak `.gitignore` i `CLAUDE.md` w repo; katalog `.idea/` jest nieśledzony i łatwo go przypadkiem zacommitować. | Średni – śmieci w repo. | W pierwszym zadaniu dodać `.gitignore` (`.idea/`, `build/`, `.gradle/`, `node_modules/`, `dist/`, `.env`) i `CLAUDE.md`. |
 | 22 | Format dat nie jest jawnie opisany (przykłady pokazują ISO-8601 w UTC z `Z`). | Niski. | W DTO używać `Instant` – Jackson serializuje go jako ISO-8601 UTC; wyłączyć zapis dat jako timestampów, jeśli domyślnie włączony. |
 
@@ -93,7 +93,7 @@ Kluczowa obserwacja: krótkie linki wskazują **bezpośrednio na backend** (`APP
 
 ### Pakiety i odpowiedzialności
 
-Pakiet bazowy np. `com.example.urlshortener` (luka #20).
+Pakiet bazowy: `pl.zsz.urlshortener` (luka #20).
 
 | Pakiet | Odpowiedzialność | Kluczowe klasy |
 |--------|------------------|----------------|

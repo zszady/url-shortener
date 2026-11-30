@@ -7,6 +7,8 @@ Instrukcje dla Claude Code w tym repozytorium. Projekt: **URL Shortener**, czyli
 - `docs/architecture.md` – architektura i decyzje projektowe.
 - `docs/plan.md` – zadania T-01…T-21 z Definition of Done. Po skończeniu zadania odhacz jego checkboxy.
 - `.claude/agents/architect.md` – agent do analizy wymagań i aktualizacji architektury oraz planu.
+- `.claude/agents/backend-developer.md` – agent realizujący zadania backendowe z planu. Zadania backendu deleguj do niego.
+- `.claude/skills/` – skille: `backend-task` (przepływ zadania, wywołanie `/backend-task T-06`), `spring-rest-endpoint`, `liquibase-changeset`, `backend-testing`.
 
 ## Stack
 - Backend: Java 21, Spring Boot 4.x, Gradle (**Groovy DSL**) z wrapperem, katalog `backend/`.

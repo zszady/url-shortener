@@ -44,7 +44,7 @@ URL Shortener to aplikacja full-stack: jednostronicowy frontend (React + TypeScr
 | 1 | Spis treści: pozycja „13. Poza zakresem” linkuje do `#14-poza-zakresem`, a sekcja ma numer 13. | Niski (zepsuty link). | Poprawić kotwicę na `#13-poza-zakresem`. |
 | 2 | Sekcja „Kluczowe zależności backendu” zapowiada „poniższą listę”, ale listy nie ma. | Średni – niepewność, które startery wybrać. | Na start.spring.io wybrać: Spring Web (MVC), Spring Data JPA, Validation, Actuator, Liquibase Migration, PostgreSQL Driver, Testcontainers (+ Docker Compose Support opcjonalnie). Po wygenerowaniu wkleić faktyczną listę z `build.gradle` do README. |
 | 3 | MVP pkt 4 („podgląd informacji o linku”) – nie wiadomo, czy UI ma pokazywać statystyki, czy wystarczy API (FR-3). Sekcja 7 (Frontend) o statystykach milczy. | Średni – zakres M2. | W MVP: po utworzeniu linku karta wyniku pokazuje oryginalny URL, datę utworzenia i liczbę kliknięć z przyciskiem „Odśwież” (woła `GET /api/urls/{code}`). Bez routera i osobnej podstrony. |
-| 4 | Walidacja URL opisana jako „musi zaczynać się od `http://` lub `https://`” – to przepuści np. `http://` bez hosta, spacje, `http://exa mple.com`. | Wysoki – śmieci w bazie, potencjalne błędy przy `Location`. | Własny walidator: `trim()`, długość 1–2048, parsowanie `new URI(...)`, schemat `http`/`https` (bez względu na wielkość liter), niepusty host. Błąd → `400` z komunikatem po polsku. |
+| 4 | Walidacja URL opisana jako „musi zaczynać się od `http://` lub `https://`” – to przepuści np. `http://` bez hosta, spacje, `http://exa mple.com`. | Wysoki – śmieci w bazie, potencjalne błędy przy `Location`. | Własny walidator: `trim()`, długość 1–2048, parsowanie `new URI(...)`, schemat `http`/`https` (bez względu na wielkość liter), niepusty host. Błąd → `400` z komunikatem po angielsku. |
 | 5 | Brak kodu błędu, gdy 5 prób generowania kodu się nie powiedzie. | Niski (praktycznie nie wystąpi: 62⁷ ≈ 3,5 × 10¹² kombinacji), ale musi być obsłużone. | Rzucić `CodeGenerationException` → `503 Service Unavailable` w formacie ProblemDetail + log `ERROR`. |
 | 6 | Nieopisane: czy ten sam URL skracany dwa razy daje ten sam kod? | Średni – wpływa na logikę serwisu i testy. | Za każdym razem **nowy** kod (prościej, niezależne statystyki, brak wycieku informacji „ktoś już to skrócił”). |
 | 7 | NFR-3: nie zdefiniowano, co znaczy „własna domena” (host? host+port? `localhost` vs `127.0.0.1`?). | Średni – możliwe pętle przekierowań. | Odrzucać (`400`), gdy host URL-a (bez względu na wielkość liter) jest równy hostowi z `APP_BASE_URL`; dla hostów lokalnych dodatkowo porównać port. Lista dodatkowych hostów do zablokowania jako opcjonalna właściwość `app.blocked-hosts`. |
@@ -137,13 +137,13 @@ kod = 7 × alfabet[secureRandom.nextInt(62)]
 
 | Wyjątek | Status | `detail` (przykład) |
 |---------|--------|---------------------|
-| `MethodArgumentNotValidException`, `InvalidUrlException` | 400 | „Podany adres URL jest niepoprawny” (+ ewentualnie właściwość `errors` z listą pól) |
-| `HttpMessageNotReadableException` | 400 | „Niepoprawne ciało żądania” |
-| `ShortUrlNotFoundException` | 404 | „Link o kodzie 'xyz' nie istnieje” |
-| `AliasAlreadyExistsException` (po MVP) | 409 | „Alias jest już zajęty” |
-| `ShortUrlExpiredException` (po MVP) | 410 | „Link wygasł” |
-| `CodeGenerationException` | 503 | „Nie udało się wygenerować kodu, spróbuj ponownie” |
-| inne `Exception` | 500 | „Wystąpił nieoczekiwany błąd” (szczegóły tylko w logu) |
+| `MethodArgumentNotValidException`, `InvalidUrlException` | 400 | "The provided URL is invalid" (+ ewentualnie właściwość `errors` z listą pól) |
+| `HttpMessageNotReadableException` | 400 | "Malformed request body" |
+| `ShortUrlNotFoundException` | 404 | "Short URL with code 'xyz' not found" |
+| `AliasAlreadyExistsException` (po MVP) | 409 | "Alias is already taken" |
+| `ShortUrlExpiredException` (po MVP) | 410 | "Short URL has expired" |
+| `CodeGenerationException` | 503 | "Could not generate a unique code, please try again" |
+| inne `Exception` | 500 | "An unexpected error occurred" (szczegóły tylko w logu) |
 
 - Dla `GET /{code}` zwracamy ten sam `ProblemDetail` w JSON (przeglądarka pokaże surowy JSON). Ładna strona 404 to ewentualne rozszerzenie.
 

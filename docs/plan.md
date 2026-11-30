@@ -143,7 +143,7 @@
 - **Pliki:** `dto/*`, `service/ShortUrlService.java`, `controller/ShortUrlApiController.java`, `exception/*`, testy.
 - **Definition of Done:**
   - [ ] `curl -X POST localhost:8080/api/urls -H 'Content-Type: application/json' -d '{"url":"https://example.com"}'` → `201` z poprawnym JSON
-  - [ ] Niepoprawny URL / pusty body / zły JSON → `400` w formacie `ProblemDetail` z `detail` po polsku
+  - [ ] Niepoprawny URL / pusty body / zły JSON → `400` w formacie `ProblemDetail` z `detail` po angielsku
   - [ ] Kolizja kodu obsłużona, po 5 porażkach `503`
   - [ ] `shortUrl` budowany z `APP_BASE_URL`
 - **Testy:**

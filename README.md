@@ -1,5 +1,3 @@
-# url-shortener
-
 # URL Shortener
 
 Aplikacja webowa do skracania długich adresów URL. Użytkownik wkleja długi link i dostaje krótki adres, np. `http://localhost:8080/aB3xY9k`. Wejście na krótki adres przekierowuje na oryginalny URL.

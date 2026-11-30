@@ -23,7 +23,10 @@ Pakiet bazowy: `com.example.urlshortener`. Szczegółowy projekt klas jest w `do
 - **DTO jako `record`** z adnotacjami Bean Validation. Mapowanie ręczne: statyczna metoda `from(entity, baseUrl)` w rekordzie odpowiedzi.
 - **Kontroler**: `@Valid @RequestBody`. Tworzenie zwraca `ResponseEntity.created(uri).body(dto)`.
 - **Konfiguracja**: `@ConfigurationProperties(prefix = "app")` jako rekord (`AppProperties`). Wartości w `application.yml` z placeholderami `${APP_BASE_URL:http://localhost:8080}`. Nic na sztywno w kodzie.
-- **Transakcje**: `@Transactional` na metodach serwisu, `readOnly = true` dla odczytów. Pętla ponawiania przy kolizji kodu **nie** może być w jednej transakcji (patrz architecture.md, „Strategia generowania kodu”).
+- **Transakcje**:
+  - Odczyty: `@Transactional(readOnly = true)`.
+  - `resolveForRedirect` (odczyt + `incrementClickCount`): `@Transactional`.
+  - Metoda tworząca link (`create`) **nie ma** `@Transactional`. Pętla ponawiania łapie `DataIntegrityViolationException` z `saveAndFlush`, a ten wyjątek oznacza otwartą transakcję jako rollback-only i kolejna próba w tej samej transakcji by się nie udała. Bez adnotacji każdy `saveAndFlush` ma własną transakcję repozytorium (architecture.md, „Strategia generowania kodu”).
 - **Licznik kliknięć**: tylko `@Modifying @Query("update ... set clickCount = clickCount + 1 ...")`. Nigdy w Javie „odczytaj → +1 → zapisz”.
 - **Daty**: `Instant` wszędzie. Do „teraz” użyj wstrzykiwanego `Clock`, żeby dało się to testować.
 - **Logowanie**: SLF4J (`LoggerFactory.getLogger`). Loguj kod i host docelowy, nie pełny URL z parametrami.
@@ -35,7 +38,8 @@ Pakiet bazowy: `com.example.urlshortener`. Szczegółowy projekt klas jest w `do
 
 ## Routing
 - API pod `/api/**`. Przekierowanie `GET /{code}` ma regex w ścieżce, żeby nie przechwytywać `/favicon.ico`, `/actuator/**` ani `/api/**`.
-- `302` + `Location` + `Cache-Control: no-store`. `HEAD` nie zwiększa licznika (README R-6).
+- `302` + `Location` + `Cache-Control: no-store`.
+- `HEAD` nie zwiększa licznika (README R-6). Uwaga: Spring MVC **automatycznie** obsługuje `HEAD` metodą z `@GetMapping`, więc bez dodatkowego kodu `HEAD /{code}` zwiększałby licznik. Dodaj osobny handler `@RequestMapping(value = "/{code:...}", method = RequestMethod.HEAD)` (jawne mapowanie `HEAD` ma pierwszeństwo przed `GET`), który zwraca to samo `302` / `404`, ale woła metodę serwisu tylko do odczytu, bez `incrementClickCount`. Pokryj to testem (patrz `backend-testing`).
 
 ## Spring Boot 4: uważaj na
 - Startery są podzielone na mniejsze moduły (np. `spring-boot-starter-webmvc`). Nazw nie zgaduj, sprawdź je w `build.gradle`.

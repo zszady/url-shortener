@@ -12,8 +12,10 @@ Zadanie: `$ARGUMENTS`. Jeśli nie podano numeru, weź pierwsze zadanie backendow
 1. Przeczytaj opis zadania w `docs/plan.md`: kroki, pliki, Definition of Done, testy, zależności.
 2. Sprawdź, czy zadania, od których zależy, są zrobione. Patrz na kod w `backend/`, a nie tylko na checkboxy. Jeśli nie są, zatrzymaj się i powiedz, czego brakuje.
 3. Przeczytaj odpowiednie fragmenty `README.md` (FR/NFR, sekcja „Rozstrzygnięcia”) i `docs/architecture.md` §5–§7.
-4. `git status` musi być czysty. Inaczej zatrzymaj się i zapytaj, co zrobić z cudzymi zmianami.
-5. Przełącz się na aktualny `main` i utwórz branch z planu (`git switch main && git pull --ff-only && git switch -c <branch>`).
+4. Sprawdź `git branch --show-current` i `git status`:
+   - **Jesteś już na branchu tego zadania** (nazwa z planu): zostań na nim. Zmiany w plikach należących do zadania (lista „Pliki” w planie) to zaczęta praca. Kontynuuj ją, nie nadpisuj.
+   - **Jesteś na innym branchu albo na `main`**, a `git status` jest czysty: przełącz się na aktualny `main` i utwórz branch z planu (`git switch main && git pull --ff-only && git switch -c <branch>`). Jeśli branch o tej nazwie już istnieje, przełącz się na niego (`git switch <branch>`) zamiast tworzyć nowy.
+   - **Są niezacommitowane zmiany niezwiązane z zadaniem**: zatrzymaj się i zapytaj, co z nimi zrobić. Nie przenoś cudzych zmian na nowy branch po cichu.
 
 ## 2. Implementacja
 - Pracuj małymi krokami: najpierw test, który opisuje zachowanie, potem kod, potem uruchomienie testów.

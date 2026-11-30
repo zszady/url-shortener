@@ -33,9 +33,9 @@
   2. Opcjonalnie `.env.zsz` z domyślnymi zmiennymi.
 - **Pliki:** `docker-compose.yml`, (`.env.zsz`).
 - **Definition of Done:**
-  - [ ] `docker compose up -d postgres` startuje, `docker compose ps` pokazuje `healthy`
-  - [ ] Połączenie np. z IntelliJ Database / `psql` działa
-  - [ ] Dane przetrwają `docker compose down` + `up` (wolumen)
+  - [x] `docker compose up -d postgres` startuje, `docker compose ps` pokazuje `healthy`
+  - [x] Połączenie np. z IntelliJ Database / `psql` działa
+  - [x] Dane przetrwają `docker compose down` + `up` (wolumen)
 - **Testy:** ręczna weryfikacja połączenia.
 - **Zależności:**
 

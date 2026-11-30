@@ -19,7 +19,8 @@ Aplikacja webowa do skracania długich adresów URL. Użytkownik wkleja długi l
 10. [Uruchomienie lokalne](#10-uruchomienie-lokalne)
 11. [Testy](#11-testy)
 12. [CI/CD](#12-cicd)
-13. [Poza zakresem](#14-poza-zakresem)
+13. [Poza zakresem](#13-poza-zakresem)
+14. [Rozstrzygnięcia](#14-rozstrzygnięcia)
 
 ---
 
@@ -156,14 +157,14 @@ Tabela `short_url`:
 
 | Kolumna        | Typ            | Ograniczenia                  |
 |----------------|----------------|-------------------------------|
-| `id`           | `BIGSERIAL`    | PK                            |
+| `id`           | `BIGINT` (identity) | PK                       |
 | `code`         | `VARCHAR(30)`  | `NOT NULL`, `UNIQUE`          |
 | `original_url` | `VARCHAR(2048)`| `NOT NULL`                    |
 | `created_at`   | `TIMESTAMPTZ`  | `NOT NULL`, domyślnie `now()` |
 | `expires_at`   | `TIMESTAMPTZ`  | `NULL`                        |
 | `click_count`  | `BIGINT`       | `NOT NULL`, domyślnie `0`     |
 
-- Indeks unikalny na `code`.
+- Unikalność `code` zapewnia constraint `UNIQUE` (`uq_short_url_code`). Tworzy on indeks automatycznie, więc drugiego indeksu nie dodajemy.
 - Schemat tworzy wyłącznie **Liquibase**. Hibernate tylko sprawdza zgodność: `spring.jpa.hibernate.ddl-auto=validate`.
 - Changelog główny: `src/main/resources/db/changelog/db.changelog-master.yaml`. Dołącza on kolejne pliki z katalogu `changes/`.
 - Każda zmiana schematu to **nowy** changeset. Raz wdrożonego changesetu nie edytujemy.
@@ -180,7 +181,7 @@ databaseChangeLog:
             tableName: short_url
             columns:
               - column: { name: id, type: BIGINT, autoIncrement: true, constraints: { primaryKey: true } }
-              - column: { name: code, type: VARCHAR(30), constraints: { nullable: false, unique: true } }
+              - column: { name: code, type: VARCHAR(30), constraints: { nullable: false, unique: true, uniqueConstraintName: uq_short_url_code } }
               - column: { name: original_url, type: VARCHAR(2048), constraints: { nullable: false } }
               - column: { name: created_at, type: TIMESTAMP WITH TIME ZONE, defaultValueComputed: now(), constraints: { nullable: false } }
               - column: { name: expires_at, type: TIMESTAMP WITH TIME ZONE }
@@ -229,7 +230,7 @@ databaseChangeLog:
 ```
 .
 ├── backend/
-│   ├── src/main/java/.../urlshortener/
+│   ├── src/main/java/com/example/urlshortener/
 │   │   ├── controller/
 │   │   ├── service/
 │   │   ├── repository/
@@ -320,5 +321,21 @@ Na razie projekt **nie** obejmuje:
 - zaawansowanej analityki (geolokalizacja, urządzenia, referrery),
 - własnych domen,
 - wdrożenia produkcyjnego.
+
+## 14. Rozstrzygnięcia
+
+Decyzje doprecyzowujące wymagania. Uzasadnienia są w `docs/architecture.md`, sekcja 3.
+
+| # | Temat | Decyzja |
+|---|-------|---------|
+| R-1 | Walidacja URL (FR-1, NFR-2) | `trim()`, długość 1–2048, parsowanie przez `java.net.URI`, schemat `http`/`https` bez względu na wielkość liter, niepusty host. Inaczej `400`. |
+| R-2 | Pętle przekierowań (NFR-3) | Gdy host URL-a (bez względu na wielkość liter) równa się hostowi z `APP_BASE_URL`, zwracamy `400`. Dla hostów lokalnych porównujemy też port. |
+| R-3 | Ten sam URL skracany kilka razy | Za każdym razem powstaje **nowy** kod z osobnymi statystykami. |
+| R-4 | Wyczerpanie 5 prób generowania kodu | `503 Service Unavailable` (ProblemDetail) i log `ERROR`. |
+| R-5 | Pozostałe błędy | Zły lub pusty JSON daje `400`, nieobsłużony wyjątek `500` z ogólnym komunikatem, bez stack trace. Wszystkie błędy zwraca `@RestControllerAdvice` jako ProblemDetail. |
+| R-6 | Liczenie kliknięć | Liczymy tylko `GET /{code}`, `HEAD` nie zwiększa licznika. Odpowiedź `302` ma nagłówek `Cache-Control: no-store`. |
+| R-7 | Podgląd statystyk w UI (MVP pkt 4) | Po skróceniu linku karta wyniku pokazuje oryginalny URL, datę utworzenia i liczbę kliknięć oraz przycisk „Odśwież” (`GET /api/urls/{code}`). Bez routera. |
+| R-8 | Daty w API | Typ `Instant`, format ISO-8601 w UTC (np. `2026-11-30T12:00:00Z`). |
+| R-9 | Pakiet bazowy | `com.example.urlshortener`. |
 
 ---

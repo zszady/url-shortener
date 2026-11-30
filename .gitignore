@@ -1,0 +1,32 @@
+# IDE
+.idea/
+*.iml
+*.iws
+*.ipr
+out/
+.vscode/
+
+# Gradle / Java
+.gradle/
+build/
+!gradle/wrapper/gradle-wrapper.jar
+*.class
+
+# Node / frontend
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+
+# Środowisko i sekrety
+.env
+.env.*
+!.env.example
+
+# Logi i pliki systemowe
+*.log
+.DS_Store
+Thumbs.db
+
+# Claude Code – ustawienia lokalne (agenci w .claude/agents/ są w repo)
+.claude/settings.local.json

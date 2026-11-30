@@ -1,0 +1,49 @@
+# CLAUDE.md
+
+Instrukcje dla Claude Code w tym repozytorium. Projekt: **URL Shortener**, czyli nauka full-stacku (React + Spring Boot + PostgreSQL).
+
+## Gdzie czego szukać
+- `README.md` – wymagania: FR, NFR, API i model danych. Sekcja „Rozstrzygnięcia” jest wiążąca.
+- `docs/architecture.md` – architektura i decyzje projektowe.
+- `docs/plan.md` – zadania T-01…T-21 z Definition of Done. Po skończeniu zadania odhacz jego checkboxy.
+- `.claude/agents/architect.md` – agent do analizy wymagań i aktualizacji architektury oraz planu.
+
+## Stack
+- Backend: Java 21, Spring Boot 4.x, Gradle (**Groovy DSL**) z wrapperem, katalog `backend/`.
+- Frontend: React 18+, TypeScript, Vite, npm, katalog `frontend/`.
+- Baza: PostgreSQL 16 w Dockerze, migracje **Liquibase (YAML)**.
+- Testy: JUnit 5, Spring Boot Test, Testcontainers, Vitest i React Testing Library.
+- Pakiet bazowy Javy: `com.example.urlshortener`.
+
+## Komendy
+```bash
+docker compose up -d postgres          # baza danych
+cd backend && ./gradlew bootRun        # backend na :8080
+cd backend && ./gradlew test           # testy backendu (Testcontainers wymaga Dockera)
+cd backend && ./gradlew build          # pełny build z testami
+cd frontend && npm install && npm run dev   # frontend na :5173
+cd frontend && npm test                # testy frontendu
+cd frontend && npm run lint && npm run build
+```
+Na Windows w PowerShell zamiast `./gradlew` używaj `.\gradlew.bat`.
+
+## Twarde zasady
+- **Tylko Java.** Żadnego Kotlina, także w skryptach builda: `build.gradle`, nie `build.gradle.kts`.
+- **Schemat bazy tworzy wyłącznie Liquibase.** Każda zmiana to nowy changeset w `backend/src/main/resources/db/changelog/changes/` z kolejnym prefiksem (`002-...`). Wdrożonych changesetów nie edytujemy. Każdy changeset ma `id`, `author` i, gdy się da, `rollback`.
+- `spring.jpa.hibernate.ddl-auto=validate`, nigdy `update` ani `create`.
+- Warstwy: `controller → service → repository`. Kontrolery nie dotykają repozytoriów.
+- DTO (rekordy Javy w pakiecie `dto`) są oddzielone od encji JPA (pakiet `model`). Encji nie zwracamy z API.
+- Błędy zwracamy jako `ProblemDetail` (RFC 7807) z jednego `@RestControllerAdvice` w pakiecie `exception`. Komunikaty `detail` piszemy po angielsku.
+- Konfiguracja (DB, `APP_BASE_URL`, CORS) idzie przez zmienne środowiskowe i `application.yml`, nigdy na sztywno w kodzie. Nie commitujemy sekretów ani plików `.env`.
+- Licznik kliknięć zwiększamy atomowym `UPDATE ... SET click_count = click_count + 1`.
+- Daty w API mają typ `Instant` i format ISO-8601 UTC.
+
+## Workflow
+- Pracujemy na branchach `feat/...`, `fix/...`, `chore/...`, `test/...`, `docs/...`. Nie commitujemy bezpośrednio do `main`.
+- Merge do `main` tylko przez PR z zielonym CI.
+- Nowa logika powstaje razem z testami. Serwis ma mieć ≥ 80% pokrycia (NFR-10). Testy integracyjne używają Testcontainers, a nie H2.
+- Przed oddaniem pracy uruchom `./gradlew build` i/lub `npm run lint && npm test` i podaj wynik.
+- Zmiana wymagań oznacza aktualizację `README.md`. Potem warto uruchomić agenta `architect`, żeby odświeżył `docs/`.
+
+## Styl współpracy
+Właściciel projektu dopiero się uczy. Wyjaśniaj krótko **dlaczego** robisz coś w dany sposób. Preferuj proste rozwiązania zamiast „enterprise” (bez Redisa, Kafki i mikroserwisów, dopóki wymagania tego nie żądają).

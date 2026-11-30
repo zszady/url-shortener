@@ -113,8 +113,8 @@
   2. `config/AppProperties` (`@ConfigurationProperties("app")`: `baseUrl`, `code.length`, `cors.allowedOrigins`).
 - **Pliki:** `service/CodeGenerator.java`, `service/RandomBase62CodeGenerator.java`, `config/AppProperties.java`, testy.
 - **Definition of Done:**
-  - [ ] Kod ma dokładnie 7 znaków z `[a-zA-Z0-9]`
-  - [ ] Generator jest beanem wstrzykiwanym przez interfejs (podmienialny w testach)
+  - [x] Kod ma dokładnie 7 znaków z `[a-zA-Z0-9]`
+  - [x] Generator jest beanem wstrzykiwanym przez interfejs (podmienialny w testach)
 - **Testy:** jednostkowe – długość, alfabet (np. 10 000 losowań), brak powtórzeń w małej próbie.
 - **Zależności:** T-03
 - **Do nauki:** `SecureRandom` vs `Random`; `@ConfigurationProperties` z rekordami.

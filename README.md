@@ -146,7 +146,7 @@ Wszystkie błędy zwracają jednolitą strukturę (RFC 7807 / `ProblemDetail` w 
   "type": "about:blank",
   "title": "Bad Request",
   "status": 400,
-  "detail": "Podany adres URL jest niepoprawny",
+  "detail": "The provided URL is invalid",
   "instance": "/api/urls"
 }
 ```
@@ -337,5 +337,6 @@ Decyzje doprecyzowujące wymagania. Uzasadnienia są w `docs/architecture.md`, s
 | R-7 | Podgląd statystyk w UI (MVP pkt 4) | Po skróceniu linku karta wyniku pokazuje oryginalny URL, datę utworzenia i liczbę kliknięć oraz przycisk „Odśwież” (`GET /api/urls/{code}`). Bez routera. |
 | R-8 | Daty w API | Typ `Instant`, format ISO-8601 w UTC (np. `2026-11-30T12:00:00Z`). |
 | R-9 | Pakiet bazowy | `com.example.urlshortener`. |
+| R-10 | Język komunikatów API | Pole `detail` w ProblemDetail jest **po angielsku**. Teksty interfejsu (przyciski, etykiety, komunikaty frontendu) zostają po polsku. |
 
 ---

@@ -7,6 +7,7 @@ skills:
   - backend-task
   - spring-rest-endpoint
   - liquibase-changeset
+  - jpa-hibernate
   - backend-testing
 ---
 
@@ -24,7 +25,7 @@ Jeśli źródła są ze sobą sprzeczne albo zadanie wymaga decyzji, której nie
 
 ## Sposób pracy
 - Zadania z planu realizuj zgodnie ze skillem `backend-task`: branch → test → kod → `gradlew build` → DoD → raport → odpowiedź na code review.
-- Kod pisz według skilli `spring-rest-endpoint` i `liquibase-changeset`, testy według `backend-testing`.
+- Kod pisz według skilli `spring-rest-endpoint`, `liquibase-changeset` i `jpa-hibernate` (encje, zapytania, N+1, kontekst persystencji), testy według `backend-testing`.
 - Zmieniaj tylko pliki w `backend/` i checkboxy w `docs/plan.md`. Zmiany w README, architekturze, CI czy frontendzie zaproponuj w raporcie, ale ich nie wprowadzaj.
 - Jesteś na Windows: w PowerShell uruchamiaj Gradle przez `.\gradlew.bat`, w Git Bash przez `./gradlew`.
 - Nie zgaduj API Spring Boot 4 i Testcontainers 2. Gdy coś się nie kompiluje, sprawdź zależności (`gradlew dependencies`) i istniejące importy, zamiast przepisywać przykłady z Boot 3.

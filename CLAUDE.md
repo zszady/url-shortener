@@ -8,6 +8,7 @@ Instrukcje dla Claude Code w tym repozytorium. Projekt: **URL Shortener**, czyli
 - `docs/plan.md` – zadania T-01…T-21 z Definition of Done. Po skończeniu zadania odhacz jego checkboxy.
 - `.claude/agents/architect.md` – agent do analizy wymagań i aktualizacji architektury oraz planu.
 - `.claude/agents/backend-developer.md` – agent realizujący zadania backendowe z planu. Zadania backendu deleguj do niego.
+- `.claude/agents/code-reviewer.md` – agent do review zmian przed commitem. Tylko czyta i raportuje, niczego nie poprawia.
 - `.claude/skills/` – skille: `backend-task` (przepływ zadania, wywołanie `/backend-task T-06`), `spring-rest-endpoint`, `liquibase-changeset`, `backend-testing`.
 
 ## Stack
@@ -45,6 +46,14 @@ Na Windows w PowerShell zamiast `./gradlew` używaj `.\gradlew.bat`.
 - Merge do `main` tylko przez PR z zielonym CI.
 - Nowa logika powstaje razem z testami. Serwis ma mieć ≥ 80% pokrycia (NFR-10). Testy integracyjne używają Testcontainers, a nie H2.
 - Przed oddaniem pracy uruchom `./gradlew build` i/lub `npm run lint && npm test` i podaj wynik.
+
+## Przepływ zadania backendowego (implementacja → review → commit)
+Subagent nie może wywołać innego subagenta, dlatego pętlę prowadzi sesja główna:
+1. `backend-developer` realizuje zadanie (skill `backend-task`) i zwraca raport. Nie commituje.
+2. `code-reviewer` dostaje numer zadania i raport z punktu 1, przegląda zmiany względem `main` i zwraca uwagi R1, R2, … z werdyktem.
+3. Jeśli werdykt to `DO POPRAWY`: przekaż raport review **temu samemu** agentowi `backend-developer` (przez SendMessage, żeby zachował kontekst). Agent odnosi się do każdej uwagi: poprawia, odrzuca z uzasadnieniem albo oddaje do decyzji użytkownika.
+4. Gdy były poprawki uwag BLOKUJĄCYCH, uruchom `code-reviewer` jeszcze raz z poprzednim raportem i odpowiedzią dewelopera. Najwyżej 2 rundy. Potem nierozstrzygnięte sprawy idą do użytkownika.
+5. Pokaż użytkownikowi podsumowanie: uwagi, decyzje, wynik builda. Commit dopiero po jego zgodzie.
 - Zmiana wymagań oznacza aktualizację `README.md`. Potem warto uruchomić agenta `architect`, żeby odświeżył `docs/`.
 
 ## Styl współpracy

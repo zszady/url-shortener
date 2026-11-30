@@ -49,10 +49,10 @@
   5. Test `contextLoads` z Testcontainers (`@ServiceConnection`) – kontener w klasie/konfiguracji współdzielonej przez przyszłe testy.
 - **Pliki:** `backend/**` (w tym `gradlew`, `gradle/wrapper/`, `settings.gradle`, `build.gradle`, `application.yml`, `db/changelog/db.changelog-master.yaml`, klasa aplikacji, test).
 - **Definition of Done:**
-  - [ ] `./gradlew build` przechodzi lokalnie (z uruchomionym Dockerem)
-  - [ ] `./gradlew bootRun` + `GET http://localhost:8080/actuator/health` → `{"status":"UP"}`
-  - [ ] Brak Kotlina (także `build.gradle`, nie `build.gradle.kts`)
-  - [ ] Żadnych haseł na sztywno poza domyślnymi lokalnymi w placeholderach
+  - [x] `./gradlew build` przechodzi lokalnie (z uruchomionym Dockerem)
+  - [x] `./gradlew bootRun` + `GET http://localhost:8080/actuator/health` → `{"status":"UP"}`
+  - [x] Brak Kotlina (także `build.gradle`, nie `build.gradle.kts`)
+  - [x] Żadnych haseł na sztywno poza domyślnymi lokalnymi w placeholderach
 - **Testy:** `contextLoads` na Testcontainers.
 - **Zależności:** T-02
 - **Do nauki:** Spring Boot auto-configuration i `application.yml` z placeholderami `${VAR:default}`; Testcontainers `@ServiceConnection`.

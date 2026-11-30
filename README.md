@@ -1,3 +1,326 @@
 # url-shortener
 
-requirements 1
+# URL Shortener
+
+Aplikacja webowa do skracania długich adresów URL. Użytkownik wkleja długi link i dostaje krótki adres, np. `http://localhost:8080/aB3xY9k`. Wejście na krótki adres przekierowuje na oryginalny URL.
+
+> Ten dokument opisuje **wymagania** projektu. Jest punktem odniesienia dla mnie i dla agenta AI, który pomaga w implementacji.
+
+---
+
+## Spis treści
+1. [Cel projektu](#1-cel-projektu)
+2. [Stack technologiczny](#2-stack-technologiczny)
+3. [Zakres MVP](#3-zakres-mvp)
+4. [Wymagania funkcjonalne](#4-wymagania-funkcjonalne)
+5. [API](#5-api)
+6. [Model danych](#6-model-danych)
+7. [Frontend](#7-frontend)
+8. [Wymagania niefunkcjonalne](#8-wymagania-niefunkcjonalne)
+9. [Struktura repozytorium](#9-struktura-repozytorium)
+10. [Uruchomienie lokalne](#10-uruchomienie-lokalne)
+11. [Testy](#11-testy)
+12. [CI/CD](#12-cicd)
+13. [Poza zakresem](#14-poza-zakresem)
+
+---
+
+## 1. Cel projektu
+
+- Nauka budowy aplikacji full-stack: **React + Spring Boot + PostgreSQL**.
+- Dostarczenie działającego skracacza linków z prostym interfejsem i REST API.
+- Praktyka dobrych nawyków: testy, migracje bazy, Docker, CI, praca na branchach i PR-ach.
+
+## 2. Stack technologiczny
+
+| Warstwa      | Technologia                                                  |
+|--------------|--------------------------------------------------------------|
+| Frontend     | React 18+, TypeScript, Vite                                  |
+| Backend      | Java 21, Spring Boot 4.x (Web MVC, Data JPA, Validation, Actuator) |
+| Baza danych  | PostgreSQL 16                                                |
+| Migracje     | Liquibase (changelogi w YAML)                                |
+| Build        | Gradle (Groovy DSL) z Gradle Wrapper (backend), npm (frontend) |
+| Testy        | JUnit 5, Spring Boot Test, Testcontainers, Vitest + React Testing Library |
+| Konteneryzacja | Docker, docker-compose                                     |
+| CI           | GitHub Actions                                               |
+
+### Kluczowe zależności backendu (`build.gradle`)
+
+Projekt najlepiej wygenerować przez [start.spring.io](https://start.spring.io) (Project: **Gradle - Groovy**, Language: **Java**, Spring Boot **4.x**, Java **21**), a potem porównać z poniższą listą. Cały kod aplikacji i testów piszemy w **Javie**. Kotlina nie używamy nigdzie, także w skryptach builda.
+
+
+> Spring Boot 4 jest podzielony na mniejsze moduły i ma osobne startery, np. `spring-boot-starter-webmvc` czy `spring-boot-starter-liquibase`. Dokładne nazwy artefaktów (szczególnie Testcontainers) sprawdź w projekcie wygenerowanym przez start.spring.io.
+
+## 3. Zakres MVP
+
+Pierwsza wersja aplikacji **musi** pozwalać na:
+
+1. Skrócenie poprawnego adresu URL.
+2. Przekierowanie z krótkiego linku na oryginalny adres.
+3. Zliczanie kliknięć w link.
+4. Podgląd podstawowych informacji o linku (oryginalny URL, data utworzenia, liczba kliknięć).
+5. Prosty interfejs webowy do skracania i kopiowania linku.
+
+## 4. Wymagania funkcjonalne
+
+### FR-1: Skracanie URL
+- Użytkownik podaje adres URL w formularzu albo przez API.
+- System waliduje adres:
+  - musi zaczynać się od `http://` lub `https://`,
+  - maksymalna długość to 2048 znaków,
+  - niepoprawny adres zwraca błąd `400 Bad Request` z czytelnym komunikatem.
+- System generuje unikalny **kod** o długości 7 znaków z alfabetu base62 (`[a-zA-Z0-9]`).
+- Przy kolizji kodu system generuje nowy kod (maksymalnie 5 prób).
+- Odpowiedź zawiera kod i pełny krótki URL.
+
+### FR-2: Przekierowanie
+- Wejście na `GET /{code}` przekierowuje na oryginalny URL (`302 Found`).
+- Nieistniejący kod zwraca `404 Not Found`.
+- Każde poprawne przekierowanie zwiększa licznik kliknięć o 1.
+
+### FR-3: Statystyki linku
+- `GET /api/urls/{code}` zwraca szczegóły linku: oryginalny URL, datę utworzenia i liczbę kliknięć.
+
+### FR-4: Własny alias *(opcjonalnie, po MVP)*
+- Użytkownik może podać własny kod, np. `moj-link`.
+- Alias ma 3–30 znaków `[a-zA-Z0-9-_]`.
+- Zajęty alias zwraca `409 Conflict`.
+- Zarezerwowane słowa (`api`, `admin`, `actuator`, `assets`) są niedozwolone.
+
+### FR-5: Wygasanie linków *(opcjonalnie, po MVP)*
+- Użytkownik może ustawić datę wygaśnięcia linku.
+- Wygasły link zwraca `410 Gone`.
+
+### FR-6: Lista ostatnich linków *(opcjonalnie, po MVP)*
+- Frontend pamięta linki utworzone w tej przeglądarce (localStorage) i wyświetla je jako listę.
+
+## 5. API
+
+Bazowy URL backendu: `http://localhost:8080`
+
+### `POST /api/urls` — utwórz krótki link
+
+Request:
+```json
+{
+  "url": "https://example.com/bardzo/dlugi/adres?param=1",
+  "alias": "opcjonalny-alias",
+  "expiresAt": "2027-01-01T00:00:00Z"
+}
+```
+Pola `alias` i `expiresAt` są opcjonalne i dochodzą po MVP.
+
+Response `201 Created`:
+```json
+{
+  "code": "aB3xY9k",
+  "shortUrl": "http://localhost:8080/aB3xY9k",
+  "originalUrl": "https://example.com/bardzo/dlugi/adres?param=1",
+  "createdAt": "2026-11-30T12:00:00Z"
+}
+```
+
+### `GET /{code}` — przekierowanie
+- `302 Found` z nagłówkiem `Location: <originalUrl>`
+- `404 Not Found`, gdy kod nie istnieje
+- `410 Gone`, gdy link wygasł (po MVP)
+
+### `GET /api/urls/{code}` — szczegóły linku
+
+Response `200 OK`:
+```json
+{
+  "code": "aB3xY9k",
+  "shortUrl": "http://localhost:8080/aB3xY9k",
+  "originalUrl": "https://example.com/bardzo/dlugi/adres?param=1",
+  "createdAt": "2026-11-30T12:00:00Z",
+  "clickCount": 42,
+  "expiresAt": null
+}
+```
+
+### Format błędów
+
+Wszystkie błędy zwracają jednolitą strukturę (RFC 7807 / `ProblemDetail` w Spring Boot):
+```json
+{
+  "type": "about:blank",
+  "title": "Bad Request",
+  "status": 400,
+  "detail": "Podany adres URL jest niepoprawny",
+  "instance": "/api/urls"
+}
+```
+
+## 6. Model danych
+
+Tabela `short_url`:
+
+| Kolumna        | Typ            | Ograniczenia                  |
+|----------------|----------------|-------------------------------|
+| `id`           | `BIGSERIAL`    | PK                            |
+| `code`         | `VARCHAR(30)`  | `NOT NULL`, `UNIQUE`          |
+| `original_url` | `VARCHAR(2048)`| `NOT NULL`                    |
+| `created_at`   | `TIMESTAMPTZ`  | `NOT NULL`, domyślnie `now()` |
+| `expires_at`   | `TIMESTAMPTZ`  | `NULL`                        |
+| `click_count`  | `BIGINT`       | `NOT NULL`, domyślnie `0`     |
+
+- Indeks unikalny na `code`.
+- Schemat tworzy wyłącznie **Liquibase**. Hibernate tylko sprawdza zgodność: `spring.jpa.hibernate.ddl-auto=validate`.
+- Changelog główny: `src/main/resources/db/changelog/db.changelog-master.yaml`. Dołącza on kolejne pliki z katalogu `changes/`.
+- Każda zmiana schematu to **nowy** changeset. Raz wdrożonego changesetu nie edytujemy.
+- Każdy changeset ma `id`, `author` i, tam gdzie się da, sekcję `rollback`.
+
+Przykład (`db/changelog/changes/001-create-short-url.yaml`):
+```yaml
+databaseChangeLog:
+  - changeSet:
+      id: 001-create-short-url
+      author: twoj-login
+      changes:
+        - createTable:
+            tableName: short_url
+            columns:
+              - column: { name: id, type: BIGINT, autoIncrement: true, constraints: { primaryKey: true } }
+              - column: { name: code, type: VARCHAR(30), constraints: { nullable: false, unique: true } }
+              - column: { name: original_url, type: VARCHAR(2048), constraints: { nullable: false } }
+              - column: { name: created_at, type: TIMESTAMP WITH TIME ZONE, defaultValueComputed: now(), constraints: { nullable: false } }
+              - column: { name: expires_at, type: TIMESTAMP WITH TIME ZONE }
+              - column: { name: click_count, type: BIGINT, defaultValueNumeric: 0, constraints: { nullable: false } }
+```
+
+Changelog główny (`db/changelog/db.changelog-master.yaml`):
+```yaml
+databaseChangeLog:
+  - includeAll:
+      path: db/changelog/changes/
+```
+- Licznik kliknięć jest zwiększany atomowo zapytaniem `UPDATE ... SET click_count = click_count + 1`, żeby uniknąć wyścigów przy równoległych kliknięciach.
+
+## 7. Frontend
+
+### Ekran główny
+- Pole tekstowe na długi URL i przycisk **„Skróć”**.
+- Walidacja po stronie klienta: puste pole albo niepoprawny format URL.
+- Stan ładowania podczas wysyłania żądania.
+- Po sukcesie: krótki link jako klikalny odnośnik i przycisk **„Kopiuj”** (Clipboard API) z potwierdzeniem „Skopiowano!”.
+- Czytelne komunikaty błędów z API.
+
+### Wymagania UI
+- Responsywny układ (telefon i desktop).
+- Dostępność: etykiety pól, obsługa klawiatury (Enter wysyła formularz), odpowiedni kontrast.
+- W trybie deweloperskim Vite przekazuje `/api` do backendu przez proxy (`vite.config.ts`).
+
+## 8. Wymagania niefunkcjonalne
+
+| ID     | Wymaganie |
+|--------|-----------|
+| NFR-1  | **Wydajność:** przekierowanie < 50 ms (p95) lokalnie. |
+| NFR-2  | **Bezpieczeństwo:** akceptowane tylko schematy `http`/`https` (blokada `javascript:`, `data:`, `file:` itp.). |
+| NFR-3  | **Bezpieczeństwo:** brak przekierowań na własną domenę skracacza (pętle). |
+| NFR-4  | **Rate limiting** *(po MVP)*: limit tworzenia linków z jednego IP, np. 30/min. |
+| NFR-5  | **CORS:** w trybie dev dozwolony tylko origin frontendu. |
+| NFR-6  | **Konfiguracja:** dane do bazy i bazowy URL aplikacji w zmiennych środowiskowych, nie w kodzie. |
+| NFR-7  | **Logowanie:** strukturalne logi z informacją o tworzeniu linków i błędach. |
+| NFR-8  | **Monitoring:** endpoint `GET /actuator/health`. |
+| NFR-9  | **Jakość kodu:** warstwy controller → service → repository; DTO oddzielone od encji. |
+| NFR-10 | **Pokrycie testami:** logika serwisu ≥ 80%. |
+
+## 9. Struktura repozytorium
+
+```
+.
+├── backend/
+│   ├── src/main/java/.../urlshortener/
+│   │   ├── controller/
+│   │   ├── service/
+│   │   ├── repository/
+│   │   ├── model/          # encje JPA
+│   │   ├── dto/
+│   │   └── exception/      # globalny handler błędów
+│   ├── src/main/resources/
+│   │   ├── application.yml
+│   │   └── db/changelog/
+│   │       ├── db.changelog-master.yaml
+│   │       └── changes/    # changesety Liquibase (001-..., 002-...)
+│   ├── build.gradle
+│   ├── settings.gradle
+│   ├── gradlew / gradlew.bat
+│   └── gradle/wrapper/
+├── frontend/
+│   ├── src/
+│   │   ├── components/
+│   │   ├── api/            # klient HTTP
+│   │   └── App.tsx
+│   ├── package.json
+│   └── vite.config.ts
+├── docker-compose.yml
+├── .github/workflows/ci.yml
+├── CLAUDE.md               # instrukcje dla agenta AI
+└── README.md
+```
+
+## 10. Uruchomienie lokalne
+
+### Wymagania
+- Java 21+
+- Node.js 20+
+- Docker + Docker Compose
+
+### Kroki
+```bash
+# 1. Baza danych
+docker compose up -d postgres
+
+# 2. Backend (http://localhost:8080)
+cd backend
+./gradlew bootRun
+
+# 3. Frontend (http://localhost:5173)
+cd frontend
+npm install
+npm run dev
+```
+
+### Zmienne środowiskowe
+
+| Zmienna            | Domyślnie                                      | Opis                      |
+|--------------------|------------------------------------------------|---------------------------|
+| `DB_URL`           | `jdbc:postgresql://localhost:5432/urlshortener` | Adres bazy                |
+| `DB_USER`          | `postgres`                                     | Użytkownik bazy           |
+| `DB_PASSWORD`      | `postgres`                                     | Hasło (tylko lokalnie!)   |
+| `APP_BASE_URL`     | `http://localhost:8080`                        | Prefiks krótkich linków   |
+
+## 11. Testy
+
+### Backend
+- **Testy jednostkowe** serwisu: generowanie kodu, walidacja, obsługa kolizji.
+- **Testy integracyjne** (Testcontainers + prawdziwy Postgres):
+  - utworzenie linku → `201`,
+  - przekierowanie → `302` i wzrost licznika,
+  - nieistniejący kod → `404`,
+  - niepoprawny URL → `400`.
+- Uruchomienie: `cd backend && ./gradlew test`, a pełny build z testami: `./gradlew build`
+
+### Frontend
+- Testy komponentów (Vitest + React Testing Library): wysłanie formularza, wyświetlenie wyniku, obsługa błędu.
+- Uruchomienie: `cd frontend && npm test`
+
+## 12. CI/CD
+
+GitHub Actions (`.github/workflows/ci.yml`) przy każdym pushu i PR:
+1. Build i testy backendu (`./gradlew build`) z cache Gradle (`gradle/actions/setup-gradle`).
+2. Lint, testy i build frontendu (`npm ci && npm run lint && npm test && npm run build`).
+3. Merge do `main` tylko przy zielonym CI.
+
+
+## 13. Poza zakresem
+
+Na razie projekt **nie** obejmuje:
+- kont użytkowników i logowania,
+- panelu administracyjnego,
+- zaawansowanej analityki (geolokalizacja, urządzenia, referrery),
+- własnych domen,
+- wdrożenia produkcyjnego.
+
+---

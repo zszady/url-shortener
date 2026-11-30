@@ -20,7 +20,7 @@ Zadanie: `$ARGUMENTS`. Jeśli nie podano numeru, weź pierwsze zadanie backendow
 ## 2. Implementacja
 - Pracuj małymi krokami: najpierw test, który opisuje zachowanie, potem kod, potem uruchomienie testów.
 - Trzymaj się zakresu zadania. Rzeczy spoza zakresu zapisz jako uwagi w raporcie, nie implementuj ich.
-- Wzorce znajdziesz w skillach: `spring-rest-endpoint` (warstwy, DTO, błędy), `liquibase-changeset` (schemat bazy), `backend-testing` (testy).
+- Wzorce znajdziesz w skillach: `spring-rest-endpoint` (warstwy, DTO, błędy), `liquibase-changeset` (schemat bazy), `jpa-hibernate` (encje, repozytoria, N+1), `backend-testing` (testy).
 - Nie zgaduj nazw artefaktów ani pakietów Spring Boot 4 / Testcontainers. Sprawdź je w `build.gradle` i w istniejącym kodzie. Jeśli zależności brakuje, dodaj ją i napisz w raporcie dlaczego.
 
 ## 3. Weryfikacja

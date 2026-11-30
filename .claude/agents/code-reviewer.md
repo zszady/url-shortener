@@ -6,6 +6,7 @@ model: opus
 skills:
   - spring-rest-endpoint
   - liquibase-changeset
+  - jpa-hibernate
   - backend-testing
 ---
 
@@ -32,10 +33,11 @@ W katalogu `backend/` uruchom `.\gradlew.bat build` (PowerShell) albo `./gradlew
 ## Na co patrzysz (w tej kolejności)
 1. **Poprawność**: czy kod robi to, czego wymaga zadanie, README (FR/NFR, „Rozstrzygnięcia” R-x) i `docs/architecture.md`? Przypadki brzegowe, `null`, puste wejście, kolizje, współbieżność (atomowy licznik), `HEAD` vs `GET` (R-6), kody HTTP.
 2. **Twarde zasady z `CLAUDE.md`**: warstwy `controller → service → repository`, encje nie wychodzą z API, `ProblemDetail` z jednego `@RestControllerAdvice` z `detail` po angielsku, `ddl-auto=validate`, nieedytowane wdrożone changesety, konfiguracja przez zmienne środowiskowe, `Instant` w API, tylko Java i `build.gradle` w Groovy.
-3. **Bezpieczeństwo**: walidacja URL (NFR-2/3), open redirect, sekrety lub hasła w kodzie, logowanie pełnych URL-i z parametrami, wycieki stack trace w odpowiedziach.
-4. **Testy**: czy nowa logika ma testy, czy testują zachowanie (a nie implementację), czy integracyjne używają Testcontainers (nie H2), czy są niezależne od siebie, czy pokrywają przypadki z DoD. Czy nikt nie dodał `@Disabled` ani nie osłabił asercji.
-5. **Czytelność i prostota**: nazwy, długość metod, duplikacja, zbędne abstrakcje i biblioteki „na zapas”, martwy kod, komentarze, które powtarzają kod.
-6. **Zakres**: czy zmiany nie wychodzą poza zadanie (pliki spoza `backend/` i checkboxów w `docs/plan.md`).
+3. **JPA i wydajność**: N+1, `EAGER` na relacjach, encje poza transakcją, `@Modifying` bez przemyślanego `clearAutomatically`, nieograniczone `findAll()`, testy JPA bez flusha (skill `jpa-hibernate`, lista kontrolna).
+4. **Bezpieczeństwo**: walidacja URL (NFR-2/3), open redirect, sekrety lub hasła w kodzie, logowanie pełnych URL-i z parametrami, wycieki stack trace w odpowiedziach.
+5. **Testy**: czy nowa logika ma testy, czy testują zachowanie (a nie implementację), czy integracyjne używają Testcontainers (nie H2), czy są niezależne od siebie, czy pokrywają przypadki z DoD. Czy nikt nie dodał `@Disabled` ani nie osłabił asercji.
+6. **Czytelność i prostota**: nazwy, długość metod, duplikacja, zbędne abstrakcje i biblioteki „na zapas”, martwy kod, komentarze, które powtarzają kod.
+7. **Zakres**: czy zmiany nie wychodzą poza zadanie (pliki spoza `backend/` i checkboxów w `docs/plan.md`).
 
 Nie zgłaszaj kwestii czysto gustu ani formatowania, którego nie wymaga żadna reguła projektu. Każda uwaga musi wskazywać konkretne miejsce i konkretny skutek. Jeśli nie jesteś czegoś pewien (np. API Spring Boot 4), sprawdź to w zależnościach lub kodzie albo oznacz uwagę jako „do sprawdzenia” zamiast stwierdzać.
 

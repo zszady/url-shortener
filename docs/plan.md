@@ -99,9 +99,9 @@
   3. `repository/ShortUrlRepository`: `findByCode`, `existsByCode`, `incrementClickCount` (`@Modifying @Query`, zwraca `int`).
 - **Pliki:** changeset, `ShortUrl.java`, `ShortUrlRepository.java`, test repozytorium.
 - **Definition of Done:**
-  - [ ] Aplikacja startuje z `ddl-auto=validate` (encja zgodna ze schematem)
-  - [ ] Tabela `databasechangelog` zawiera changeset `001-create-short-url`
-  - [ ] `incrementClickCount` działa atomowo
+  - [x] Aplikacja startuje z `ddl-auto=validate` (encja zgodna ze schematem)
+  - [x] Tabela `databasechangelog` zawiera changeset `001-create-short-url`
+  - [x] `incrementClickCount` działa atomowo
 - **Testy:** `@DataJpaTest` (z Testcontainers, bez podmiany na bazę embedded) – zapis/odczyt po kodzie, unikalność `code` (drugi zapis → wyjątek), `incrementClickCount` zwiększa o 1 i zwraca 0 dla nieistniejącego kodu.
 - **Zależności:** T-03
 - **Do nauki:** changesety Liquibase i tabela `DATABASECHANGELOG`; `@Modifying` + kontekst persystencji (`clearAutomatically`).

@@ -5,7 +5,7 @@ description: Konwencje Spring Boot 4 dla URL Shortenera przy pisaniu endpointów
 
 # Endpointy REST i warstwy backendu
 
-Pakiet bazowy: `com.example.urlshortener`. Szczegółowy projekt klas jest w `docs/architecture.md` §5. Trzymaj się nazw stamtąd.
+Pakiet bazowy: `pl.zsz.urlshortener`. Szczegółowy projekt klas jest w `docs/architecture.md` §5. Trzymaj się nazw stamtąd.
 
 ## Warstwy
 | Pakiet | Co robi | Czego nie robi |

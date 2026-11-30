@@ -15,7 +15,7 @@ Instrukcje dla Claude Code w tym repozytorium. Projekt: **URL Shortener**, czyli
 - Frontend: React 18+, TypeScript, Vite, npm, katalog `frontend/`.
 - Baza: PostgreSQL 16 w Dockerze, migracje **Liquibase (YAML)**.
 - Testy: JUnit 5, Spring Boot Test, Testcontainers, Vitest i React Testing Library.
-- Pakiet bazowy Javy: `com.example.urlshortener`.
+- Pakiet bazowy Javy: `pl.zsz.urlshortener`.
 
 ## Komendy
 ```bash

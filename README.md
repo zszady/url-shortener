@@ -188,12 +188,13 @@ databaseChangeLog:
               - column: { name: click_count, type: BIGINT, defaultValueNumeric: 0, constraints: { nullable: false } }
 ```
 
-Changelog główny (`db/changelog/db.changelog-master.yaml`):
+Changelog główny (`db/changelog/db.changelog-master.yaml`) wymienia pliki jawnie przez `include`, a nie przez `includeAll`. Dzięki temu kolejność migracji widać w jednym miejscu i nie zależy ona od sortowania nazw plików:
 ```yaml
 databaseChangeLog:
-  - includeAll:
-      path: db/changelog/changes/
+  - include:
+      file: db/changelog/changes/001-create-short-url.yaml
 ```
+- Każdy nowy changeset (`002-...`, `003-...`) trzeba **dopisać na końcu tej listy**. Plik, którego nie ma na liście, Liquibase pominie bez ostrzeżenia.
 - Licznik kliknięć jest zwiększany atomowo zapytaniem `UPDATE ... SET click_count = click_count + 1`, żeby uniknąć wyścigów przy równoległych kliknięciach.
 
 ## 7. Frontend
@@ -338,5 +339,6 @@ Decyzje doprecyzowujące wymagania. Uzasadnienia są w `docs/architecture.md`, s
 | R-8 | Daty w API | Typ `Instant`, format ISO-8601 w UTC (np. `2026-11-30T12:00:00Z`). |
 | R-9 | Pakiet bazowy | `pl.zsz.urlshortener`. |
 | R-10 | Język komunikatów API | Pole `detail` w ProblemDetail jest **po angielsku**. Teksty interfejsu (przyciski, etykiety, komunikaty frontendu) zostają po polsku. |
+| R-11 | Changelog główny Liquibase | Jawne `include` każdego pliku z `changes/` w kolejności prefiksów, bez `includeAll`. Nowy changeset dopisujemy na końcu listy w `db.changelog-master.yaml`. |
 
 ---

@@ -35,10 +35,14 @@ Przejdź po Definition of Done punkt po punkcie. Kroki ręczne (np. `curl`) wyko
 
 ## 4. Zakończenie
 1. W `docs/plan.md` odhacz (`- [x]`) tylko te punkty DoD, które faktycznie sprawdziłeś.
-2. **Nie commituj i nie pushuj**, chyba że użytkownik wprost o to poprosił. Zaproponuj treść commita w stylu `feat: ...` / `chore: ...`.
-3. Raport (po polsku, krótko):
-   - co zostało zrobione i w jakich plikach,
+2. **Nie commituj i nie pushuj**, chyba że użytkownik wprost o to poprosił. Przed commitem zmiany przechodzą code review (krok 5). Zaproponuj treść commita w stylu `feat: ...` / `chore: ...`.
+3. Raport (po polsku, krótko). Recenzent korzysta z niego jako punktu wyjścia:
+   - numer zadania, branch i pełna lista zmienionych plików,
+   - co zostało zrobione,
    - wynik testów (liczba testów, zielone/czerwone),
    - status każdego punktu DoD: zrobione / niesprawdzone i dlaczego,
    - 1–3 rzeczy, których warto się nauczyć przy tym zadaniu (z sekcji „Do nauki” w planie),
    - proponowana wiadomość commita i opis PR.
+
+## 5. Code review
+Po raporcie zmiany przegląda agent `code-reviewer`. Uruchamia go sesja główna, bo subagent nie może wywołać innego subagenta. Gdy dostaniesz raport z uwagami R1, R2, …, odpowiedz na każdą zgodnie z sekcją „Odpowiedź na code review” w definicji agenta `backend-developer`: poprawione / odrzucone z uzasadnieniem / do decyzji użytkownika. Potem ponownie uruchom `gradlew build`. Dopiero zatwierdzone review (albo decyzja użytkownika) oznacza gotowość do commita.

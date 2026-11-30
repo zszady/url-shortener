@@ -1,0 +1,3 @@
+# Master changelog. Every new changeset file from changes/ is added below
+# as an explicit include, in order (001-..., 002-...).
+databaseChangeLog: []

@@ -67,7 +67,7 @@
   5. Wyczyścić demo z szablonu, zostawić `App.tsx` z nagłówkiem „URL Shortener”.
 - **Pliki:** `frontend/**` (`package.json`, `package-lock.json`, `vite.config.ts`, `tsconfig*.json`, `eslint.config.js`, `src/App.tsx`, `src/App.test.tsx`, `src/setupTests.ts`).
 - **Definition of Done:**
-  - [ ] `npm run dev` pokazuje stronę na `:5173`
+  - [x] `npm run dev` pokazuje stronę na `:5173`
   - [x] `npm run lint`, `npm test`, `npm run build` przechodzą
   - [x] `package-lock.json` zacommitowany (potrzebny do `npm ci`)
 - **Testy:** smoke test – `App` renderuje nagłówek.

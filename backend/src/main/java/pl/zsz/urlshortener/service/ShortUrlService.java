@@ -4,9 +4,11 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import pl.zsz.urlshortener.config.AppProperties;
 import pl.zsz.urlshortener.dto.ShortUrlResponse;
 import pl.zsz.urlshortener.exception.CodeGenerationException;
+import pl.zsz.urlshortener.exception.ShortUrlNotFoundException;
 import pl.zsz.urlshortener.model.ShortUrl;
 import pl.zsz.urlshortener.repository.ShortUrlRepository;
 
@@ -59,6 +61,30 @@ public class ShortUrlService {
 		}
 		log.error("Could not generate a unique code after {} attempts", MAX_ATTEMPTS);
 		throw new CodeGenerationException("Could not generate a unique code after " + MAX_ATTEMPTS + " attempts");
+	}
+
+	/**
+	 * Returns the target URL and counts the click with an atomic UPDATE (no read-modify-write in Java).
+	 */
+	@Transactional
+	public String resolveForRedirect(String code) {
+		String originalUrl = getOriginalUrl(code);
+		if (repository.incrementClickCount(code) == 0) {
+			// Deleted between the SELECT and the UPDATE.
+			throw new ShortUrlNotFoundException(code);
+		}
+		log.debug("Redirect: code={}", code);
+		return originalUrl;
+	}
+
+	/**
+	 * Read-only lookup used by HEAD requests, which must not change the click counter.
+	 */
+	@Transactional(readOnly = true)
+	public String getOriginalUrl(String code) {
+		return repository.findByCode(code)
+				.map(ShortUrl::getOriginalUrl)
+				.orElseThrow(() -> new ShortUrlNotFoundException(code));
 	}
 
 }

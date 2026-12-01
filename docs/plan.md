@@ -163,10 +163,10 @@
   5. `ShortUrl.create`: `Instant.now(clock).truncatedTo(ChronoUnit.MICROS)`, żeby `createdAt` z `POST` i z bazy było identyczne (PostgreSQL trzyma mikrosekundy; review T-09, R3).
 - **Pliki:** `controller/RedirectController.java`, `service/ShortUrlService.java`, `exception/ShortUrlNotFoundException.java`, testy.
 - **Definition of Done:**
-  - [ ] Wejście w przeglądarce na krótki link otwiera oryginalną stronę
-  - [ ] Nieistniejący kod → `404` ProblemDetail
-  - [ ] `/actuator/health` i `/api/urls/...` nadal działają; `/favicon.ico` nie trafia do `RedirectController`
-  - [ ] Licznik rośnie o 1 na każde `GET`, nie rośnie na `HEAD`
+  - [x] Wejście w przeglądarce na krótki link otwiera oryginalną stronę
+  - [x] Nieistniejący kod → `404` ProblemDetail
+  - [x] `/actuator/health` i `/api/urls/...` nadal działają; `/favicon.ico` nie trafia do `RedirectController`
+  - [x] Licznik rośnie o 1 na każde `GET`, nie rośnie na `HEAD`
 - **Testy:**
   - jednostkowe serwisu: istnieje / nie istnieje;
   - `@WebMvcTest`: 302 + nagłówki, 404, routing `/favicon.ico`;

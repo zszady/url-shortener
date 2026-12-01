@@ -16,7 +16,10 @@ import pl.zsz.urlshortener.model.ShortUrl;
 import pl.zsz.urlshortener.repository.ShortUrlRepository;
 import pl.zsz.urlshortener.service.CodeGenerator;
 
+import com.jayway.jsonpath.JsonPath;
+
 import java.time.Clock;
+import java.time.Instant;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.doReturn;
@@ -88,6 +91,21 @@ class ShortUrlApiIntegrationTest {
 				.andExpect(jsonPath("$.detail").value("The URL must not point to this service"));
 
 		assertThat(repository.count()).isZero();
+	}
+
+	@Test
+	void shouldReturnCreatedAtEqualToPersistedValue() throws Exception {
+		when(codeGenerator.generate()).thenReturn("time001");
+
+		String body = mockMvc.perform(post("/api/urls").contentType(MediaType.APPLICATION_JSON)
+						.content("{\"url\":\"https://example.com\"}"))
+				.andExpect(status().isCreated())
+				.andReturn().getResponse().getContentAsString();
+
+		Instant fromResponse = Instant.parse(JsonPath.read(body, "$.createdAt"));
+		assertThat(repository.findByCode("time001")).get()
+				.extracting(ShortUrl::getCreatedAt)
+				.isEqualTo(fromResponse);
 	}
 
 }

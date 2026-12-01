@@ -142,10 +142,10 @@
   5. Log `INFO` „utworzono link” (kod, host docelowy).
 - **Pliki:** `dto/*`, `service/ShortUrlService.java`, `controller/ShortUrlApiController.java`, `exception/*`, testy.
 - **Definition of Done:**
-  - [ ] `curl -X POST localhost:8080/api/urls -H 'Content-Type: application/json' -d '{"url":"https://example.com"}'` → `201` z poprawnym JSON
-  - [ ] Niepoprawny URL / pusty body / zły JSON → `400` w formacie `ProblemDetail` z `detail` po angielsku
-  - [ ] Kolizja kodu obsłużona, po 5 porażkach `503`
-  - [ ] `shortUrl` budowany z `APP_BASE_URL`
+  - [x] `curl -X POST localhost:8080/api/urls -H 'Content-Type: application/json' -d '{"url":"https://example.com"}'` → `201` z poprawnym JSON
+  - [x] Niepoprawny URL / pusty body / zły JSON → `400` w formacie `ProblemDetail` z `detail` po angielsku
+  - [x] Kolizja kodu obsłużona, po 5 porażkach `503`
+  - [x] `shortUrl` budowany z `APP_BASE_URL`
 - **Testy:**
   - jednostkowe serwisu (Mockito): sukces, 1 kolizja → retry, 5 kolizji → wyjątek, polityka NFR-3;
   - `@WebMvcTest`: 201, 400 (walidacja, zły JSON), 503;
@@ -160,6 +160,7 @@
   2. `RedirectController`: `@GetMapping("/{code:[a-zA-Z0-9_-]{3,30}}")`, `302` + `Location` + `Cache-Control: no-store`.
   3. `HEAD /{code}` nie zwiększa licznika (luka #9).
   4. Handler: `ShortUrlNotFoundException` → `404`.
+  5. `ShortUrl.create`: `Instant.now(clock).truncatedTo(ChronoUnit.MICROS)`, żeby `createdAt` z `POST` i z bazy było identyczne (PostgreSQL trzyma mikrosekundy; review T-09, R3).
 - **Pliki:** `controller/RedirectController.java`, `service/ShortUrlService.java`, `exception/ShortUrlNotFoundException.java`, testy.
 - **Definition of Done:**
   - [ ] Wejście w przeglądarce na krótki link otwiera oryginalną stronę

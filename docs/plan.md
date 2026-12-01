@@ -68,8 +68,8 @@
 - **Pliki:** `frontend/**` (`package.json`, `package-lock.json`, `vite.config.ts`, `tsconfig*.json`, `eslint.config.js`, `src/App.tsx`, `src/App.test.tsx`, `src/setupTests.ts`).
 - **Definition of Done:**
   - [ ] `npm run dev` pokazuje stronę na `:5173`
-  - [ ] `npm run lint`, `npm test`, `npm run build` przechodzą
-  - [ ] `package-lock.json` zacommitowany (potrzebny do `npm ci`)
+  - [x] `npm run lint`, `npm test`, `npm run build` przechodzą
+  - [x] `package-lock.json` zacommitowany (potrzebny do `npm ci`)
 - **Testy:** smoke test – `App` renderuje nagłówek.
 - **Zależności:** T-01
 

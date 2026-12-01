@@ -151,8 +151,10 @@ kod = 7 × alfabet[secureRandom.nextInt(62)]
 
 - Bean Validation na DTO: `@NotBlank`, `@Size(max = 2048)` na polu `url`.
 - Własna adnotacja `@ValidUrl` + `ValidUrlValidator implements ConstraintValidator` – parsuje `URI`, sprawdza schemat `http`/`https` i niepusty host (NFR-2).
-- Reguła NFR-3 (host ≠ host `APP_BASE_URL`) zależy od konfiguracji, więc trzymamy ją w serwisie (`UrlValidator`/`ShortUrlPolicy`) i rzucamy `InvalidUrlException` → `400`. Dzięki temu walidator adnotacji nie potrzebuje wstrzykiwania właściwości.
-- Przed walidacją: `trim()` wejścia.
+- Reguła NFR-3 (host ≠ host `APP_BASE_URL`) zależy od konfiguracji, więc trzymamy ją w serwisie (`UrlPolicy`) i rzucamy `InvalidUrlException` → `400`. Dzięki temu walidator adnotacji nie potrzebuje wstrzykiwania właściwości.
+- Przed walidacją: `trim()` wejścia w kompaktowym konstruktorze `CreateShortUrlRequest`, żeby `@Size`, `@ValidUrl`, polityka i zapis do bazy widziały tę samą wartość.
+- `UrlPolicy` normalizuje host przed porównaniem: małe litery, bez końcowej kropki (`sho.rt.` = `sho.rt`). Dla hostów lokalnych (`localhost`, `127.0.0.1`, `[::1]` jako jeden zbiór) porównuje też efektywny port (R-2); inne adresy 127.x i `0.0.0.0` świadomie pomijamy.
+- Domeny IDN backend przyjmuje tylko jako punycode (`xn--...`): `java.net.URI` nie zwraca hosta dla znaków spoza ASCII ani dla `_`. Frontend wysyła `new URL(x).href`, które samo zamienia IDN na punycode.
 
 ### Atomowy licznik kliknięć
 

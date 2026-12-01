@@ -9,6 +9,7 @@ import jakarta.persistence.Table;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.Objects;
 
 @Entity
@@ -48,7 +49,8 @@ public class ShortUrl {
 	}
 
 	public static ShortUrl create(String code, String originalUrl, Clock clock) {
-		return new ShortUrl(code, originalUrl, clock.instant());
+		// PostgreSQL stores microseconds; truncating keeps the POST response equal to the persisted value.
+		return new ShortUrl(code, originalUrl, Instant.now(clock).truncatedTo(ChronoUnit.MICROS));
 	}
 
 	public Long getId() {

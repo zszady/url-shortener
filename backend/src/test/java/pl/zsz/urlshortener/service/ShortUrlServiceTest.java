@@ -10,6 +10,7 @@ import pl.zsz.urlshortener.config.AppProperties;
 import pl.zsz.urlshortener.dto.ShortUrlResponse;
 import pl.zsz.urlshortener.exception.CodeGenerationException;
 import pl.zsz.urlshortener.exception.InvalidUrlException;
+import pl.zsz.urlshortener.exception.ShortUrlNotFoundException;
 import pl.zsz.urlshortener.model.ShortUrl;
 import pl.zsz.urlshortener.repository.ShortUrlRepository;
 
@@ -17,6 +18,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -103,6 +105,53 @@ class ShortUrlServiceTest {
 				.isInstanceOf(InvalidUrlException.class)
 				.hasMessage("The URL must not point to this service");
 		verify(repository, never()).existsByCode(anyString());
+	}
+
+	@Test
+	void shouldResolveRedirectAndIncrementClickCount() {
+		when(repository.findByCode("abc1234")).thenReturn(Optional.of(
+				ShortUrl.create("abc1234", "https://example.com", Clock.fixed(NOW, ZoneOffset.UTC))));
+		when(repository.incrementClickCount("abc1234")).thenReturn(1);
+
+		assertThat(service.resolveForRedirect("abc1234")).isEqualTo("https://example.com");
+		verify(repository).incrementClickCount("abc1234");
+	}
+
+	@Test
+	void shouldThrowNotFoundWhenRedirectCodeDoesNotExist() {
+		when(repository.findByCode("missing")).thenReturn(Optional.empty());
+
+		assertThatThrownBy(() -> service.resolveForRedirect("missing"))
+				.isInstanceOf(ShortUrlNotFoundException.class)
+				.hasMessage("Short URL with code 'missing' not found");
+		verify(repository, never()).incrementClickCount(anyString());
+	}
+
+	@Test
+	void shouldThrowNotFoundWhenRowDisappearsBeforeIncrement() {
+		when(repository.findByCode("gone123")).thenReturn(Optional.of(
+				ShortUrl.create("gone123", "https://example.com", Clock.fixed(NOW, ZoneOffset.UTC))));
+		when(repository.incrementClickCount("gone123")).thenReturn(0);
+
+		assertThatThrownBy(() -> service.resolveForRedirect("gone123"))
+				.isInstanceOf(ShortUrlNotFoundException.class);
+	}
+
+	@Test
+	void shouldReturnOriginalUrlWithoutIncrementing() {
+		when(repository.findByCode("abc1234")).thenReturn(Optional.of(
+				ShortUrl.create("abc1234", "https://example.com", Clock.fixed(NOW, ZoneOffset.UTC))));
+
+		assertThat(service.getOriginalUrl("abc1234")).isEqualTo("https://example.com");
+		verify(repository, never()).incrementClickCount(anyString());
+	}
+
+	@Test
+	void shouldTruncateCreatedAtToMicroseconds() {
+		Instant withNanos = Instant.parse("2026-11-30T12:00:00.123456789Z");
+		ShortUrl shortUrl = ShortUrl.create("abc1234", "https://example.com", Clock.fixed(withNanos, ZoneOffset.UTC));
+
+		assertThat(shortUrl.getCreatedAt()).isEqualTo(Instant.parse("2026-11-30T12:00:00.123456Z"));
 	}
 
 }

@@ -198,8 +198,8 @@
   2. Obsługa: odpowiedź nie-JSON / błąd sieci → `ApiError` z ogólnym komunikatem.
 - **Pliki:** `frontend/src/api/shortUrlApi.ts`, `shortUrlApi.test.ts`.
 - **Definition of Done:**
-  - [ ] Funkcje mają pełne typy TS (bez `any`)
-  - [ ] Błędy API zawsze kończą się `ApiError` z czytelnym `detail`
+  - [x] Funkcje mają pełne typy TS (bez `any`)
+  - [x] Błędy API zawsze kończą się `ApiError` z czytelnym `detail`
 - **Testy:** Vitest z mockiem `fetch` – sukces 201, błąd 400 z ProblemDetail, błąd sieci.
 - **Zależności:** T-04, T-11 (kontrakt API)
 - **Do nauki:** `fetch` i `response.ok`; `vi.fn()`/`vi.spyOn(globalThis, 'fetch')`.

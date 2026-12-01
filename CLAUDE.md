@@ -15,6 +15,7 @@ Instrukcje dla Claude Code w tym repozytorium. Projekt: **URL Shortener**, czyli
 ## Stack
 - Backend: Java 21, Spring Boot 4.x, Gradle (**Groovy DSL**) z wrapperem, katalog `backend/`.
 - Frontend: React 18+, TypeScript, Vite, npm, katalog `frontend/`.
+- Node.js: wersja z `frontend/.nvmrc` (zakres w `engines.node` w `frontend/package.json`).
 - Baza: PostgreSQL 16 w Dockerze, migracje **Liquibase (YAML)**.
 - Testy: JUnit 5, Spring Boot Test, Testcontainers, Vitest i React Testing Library.
 - Pakiet bazowy Javy: `pl.zsz.urlshortener`.

@@ -76,7 +76,7 @@
 #### T-05: CI w GitHub Actions
 - **Branch:** `chore/ci`
 - **Kroki:**
-  1. `.github/workflows/ci.yml`: trigger `push` + `pull_request`; joby `backend` i `frontend` wg `architecture.md` §11 (setup-java 21 Temurin, `gradle/actions/setup-gradle`, `./gradlew build`; setup-node z cache npm, `npm ci && npm run lint && npm test && npm run build`).
+  1. `.github/workflows/ci.yml`: trigger `push` + `pull_request`; joby `backend` i `frontend` wg `architecture.md` §11 (setup-java 21 Temurin, `gradle/actions/setup-gradle`, `./gradlew build`; setup-node z `node-version-file: frontend/.nvmrc` i cache npm, `npm ci && npm run lint && npm test && npm run build`).
   2. Upload raportów testów przy porażce.
   3. W ustawieniach GitHub: ochrona `main` (wymagany PR i zielone oba joby).
 - **Pliki:** `.github/workflows/ci.yml`.
@@ -405,4 +405,4 @@ Wskazówka: T-06 i T-07 można robić równolegle; T-12 można zacząć wcześni
 
 ---
 
-_Wygenerowane przez agenta architect, 2026-11-30._
+_Wygenerowane przez agenta architect, 2026-12-01._

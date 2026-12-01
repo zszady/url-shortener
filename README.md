@@ -264,7 +264,7 @@ databaseChangeLog:
 
 ### Wymagania
 - Java 21+
-- Node.js 20+
+- Node.js `^22.22.2 || ^24.15.0 || >=26` (wersja w `frontend/.nvmrc`)
 - Docker + Docker Compose
 
 ### Kroki

@@ -83,8 +83,8 @@
 - **Definition of Done:**
   - [x] Oba joby zielone na PR
   - [x] Testcontainers działa w CI (test `contextLoads` przechodzi)
-  - [ ] Drugi przebieg korzysta z cache (krótszy czas)
-  - [ ] Branch protection na `main` włączona
+  - [x] Drugi przebieg korzysta z cache (krótszy czas)
+  - [x] Branch protection na `main` włączona
 - **Testy:** celowo zepsuty test na osobnym branchu → CI czerwone (sprawdzenie, że CI naprawdę pilnuje).
 - **Zależności:** T-03, T-04
 - **Do nauki:** składnia workflow GitHub Actions (`jobs`, `defaults.run.working-directory`), cache zależności.

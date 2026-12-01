@@ -377,6 +377,7 @@ Pokrycie: JaCoCo z regułą ≥ 80% dla pakietu `service` (NFR-10), uruchamiane 
 ### docker-compose.yml (MVP)
 
 - Jeden serwis `postgres` (obraz `postgres:16` – sprawdź aktualny tag `16.x` na Docker Hub), zmienne `POSTGRES_DB=urlshortener`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, port `5432:5432`, nazwany wolumen na dane, `healthcheck` z `pg_isready`.
+- **Wersja Node.js:** wymagany zakres `^22.22.2 || ^24.15.0 || >=26.0.0` (pole `engines.node` w `frontend/package.json`). To część wspólna pól `engines` Vite 8, Vitest 5 i jsdom 31 (oraz ESLint 10) – starszy Node (np. 20) nie uruchomi narzędzi. Jedynym źródłem wersji dla ludzi i CI jest `frontend/.nvmrc` (obecnie `26`); `nvm use` / `fnm use` w katalogu `frontend/` wybierze właściwą wersję.
 - Backend i frontend uruchamiamy lokalnie (`./gradlew bootRun`, `npm run dev`) – zgodnie z README. Po MVP opcjonalnie serwisy `backend` (obraz z `bootBuildImage` lub Dockerfile) i `frontend` (nginx).
 
 ### GitHub Actions (`.github/workflows/ci.yml`)
@@ -392,7 +393,7 @@ Wyzwalacze: `push` i `pull_request`. Dwa równoległe joby:
 
 **frontend** (`working-directory: frontend`):
 1. `actions/checkout`
-2. `actions/setup-node` (Node 20+, `cache: npm`, `cache-dependency-path: frontend/package-lock.json`)
+2. `actions/setup-node` z `node-version-file: frontend/.nvmrc` (zamiast wersji wpisanej na sztywno), `cache: npm`, `cache-dependency-path: frontend/package-lock.json`
 3. `npm ci` → `npm run lint` → `npm test` (w trybie jednorazowym, np. `vitest run`) → `npm run build`
 
 Ochrona `main` (ustawienia GitHub, ręcznie): wymagane zielone oba joby i PR przed merge. Wersje akcji (`@v4` itd.) sprawdź w ich repozytoriach na GitHubie.
@@ -431,4 +432,4 @@ Ochrona `main` (ustawienia GitHub, ręcznie): wymagane zielone oba joby i PR prz
 
 ---
 
-_Wygenerowane przez agenta architect, 2026-11-30._
+_Wygenerowane przez agenta architect, 2026-12-01._

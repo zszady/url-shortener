@@ -4,23 +4,30 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import pl.zsz.urlshortener.config.AppProperties;
+import pl.zsz.urlshortener.dto.ShortUrlDetailsResponse;
 import pl.zsz.urlshortener.dto.ShortUrlResponse;
 import pl.zsz.urlshortener.exception.CodeGenerationException;
 import pl.zsz.urlshortener.exception.InvalidUrlException;
+import pl.zsz.urlshortener.exception.ShortUrlNotFoundException;
 import pl.zsz.urlshortener.service.ShortUrlService;
 
 import java.time.Instant;
 
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasItem;
+import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -28,6 +35,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(ShortUrlApiController.class)
+// WebConfig (CORS) is part of the MVC slice and needs AppProperties, which the slice does not scan.
+@EnableConfigurationProperties(AppProperties.class)
 class ShortUrlApiControllerTest {
 
 	@Autowired
@@ -147,6 +156,80 @@ class ShortUrlApiControllerTest {
 				.andExpect(status().isUnsupportedMediaType())
 				.andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
 				.andExpect(jsonPath("$.status").value(415));
+
+		verifyNoInteractions(service);
+	}
+
+	@Test
+	void shouldReturn200WithDetails() throws Exception {
+		when(service.getDetails("aB3xY9k")).thenReturn(new ShortUrlDetailsResponse("aB3xY9k",
+				"http://localhost:8080/aB3xY9k", "https://example.com", Instant.parse("2026-11-30T12:00:00.123456Z"),
+				42, null));
+
+		mockMvc.perform(get("/api/urls/aB3xY9k"))
+				.andExpect(status().isOk())
+				.andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+				.andExpect(jsonPath("$.code").value("aB3xY9k"))
+				.andExpect(jsonPath("$.shortUrl").value("http://localhost:8080/aB3xY9k"))
+				.andExpect(jsonPath("$.originalUrl").value("https://example.com"))
+				.andExpect(jsonPath("$.createdAt").value("2026-11-30T12:00:00.123456Z"))
+				.andExpect(jsonPath("$.clickCount").value(42))
+				// jsonPath().exists() treats an explicit null as missing, so check the raw body for the key.
+				.andExpect(content().string(containsString("\"expiresAt\":null")))
+				.andExpect(jsonPath("$.expiresAt").value(nullValue()));
+	}
+
+	@Test
+	void shouldReturn404ProblemDetailForUnknownCode() throws Exception {
+		when(service.getDetails("nope999")).thenThrow(new ShortUrlNotFoundException("nope999"));
+
+		mockMvc.perform(get("/api/urls/nope999"))
+				.andExpect(status().isNotFound())
+				.andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+				.andExpect(jsonPath("$.status").value(404));
+	}
+
+	@Test
+	void shouldAllowPreflightFromFrontendOrigin() throws Exception {
+		mockMvc.perform(options("/api/urls/aB3xY9k")
+						.header("Origin", "http://localhost:5173")
+						.header("Access-Control-Request-Method", "GET"))
+				.andExpect(status().isOk())
+				.andExpect(header().string("Access-Control-Allow-Origin", "http://localhost:5173"));
+	}
+
+	@Test
+	void shouldRejectPreflightFromOtherOrigin() throws Exception {
+		mockMvc.perform(options("/api/urls")
+						.header("Origin", "http://evil.example")
+						.header("Access-Control-Request-Method", "POST"))
+				.andExpect(status().isForbidden())
+				.andExpect(header().doesNotExist("Access-Control-Allow-Origin"));
+	}
+
+	@Test
+	void shouldRejectPreflightForDisallowedMethod() throws Exception {
+		mockMvc.perform(options("/api/urls")
+						.header("Origin", "http://localhost:5173")
+						.header("Access-Control-Request-Method", "DELETE"))
+				.andExpect(status().isForbidden());
+	}
+
+	@Test
+	void shouldAddCorsHeaderToActualRequestFromFrontendOrigin() throws Exception {
+		when(service.getDetails("aB3xY9k")).thenReturn(new ShortUrlDetailsResponse("aB3xY9k",
+				"http://localhost:8080/aB3xY9k", "https://example.com", Instant.parse("2026-11-30T12:00:00Z"), 0, null));
+
+		mockMvc.perform(get("/api/urls/aB3xY9k").header("Origin", "http://localhost:5173"))
+				.andExpect(status().isOk())
+				.andExpect(header().string("Access-Control-Allow-Origin", "http://localhost:5173"));
+	}
+
+	@Test
+	void shouldRejectActualRequestFromOtherOrigin() throws Exception {
+		mockMvc.perform(get("/api/urls/aB3xY9k").header("Origin", "http://evil.example"))
+				.andExpect(status().isForbidden())
+				.andExpect(header().doesNotExist("Access-Control-Allow-Origin"));
 
 		verifyNoInteractions(service);
 	}

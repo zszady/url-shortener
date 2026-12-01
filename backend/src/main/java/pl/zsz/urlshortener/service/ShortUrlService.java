@@ -6,6 +6,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import pl.zsz.urlshortener.config.AppProperties;
+import pl.zsz.urlshortener.dto.ShortUrlDetailsResponse;
 import pl.zsz.urlshortener.dto.ShortUrlResponse;
 import pl.zsz.urlshortener.exception.CodeGenerationException;
 import pl.zsz.urlshortener.exception.ShortUrlNotFoundException;
@@ -84,6 +85,16 @@ public class ShortUrlService {
 	public String getOriginalUrl(String code) {
 		return repository.findByCode(code)
 				.map(ShortUrl::getOriginalUrl)
+				.orElseThrow(() -> new ShortUrlNotFoundException(code));
+	}
+
+	/**
+	 * Link statistics; reading them never changes the click counter.
+	 */
+	@Transactional(readOnly = true)
+	public ShortUrlDetailsResponse getDetails(String code) {
+		return repository.findByCode(code)
+				.map(entity -> ShortUrlDetailsResponse.from(entity, properties.baseUrl()))
 				.orElseThrow(() -> new ShortUrlNotFoundException(code));
 	}
 

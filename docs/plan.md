@@ -126,8 +126,8 @@
   2. `UrlPolicy` (serwis): odrzuca host równy hostowi `APP_BASE_URL` (luka #7) → `InvalidUrlException`.
 - **Pliki:** `dto/validation/ValidUrl.java`, `dto/validation/ValidUrlValidator.java`, `service/UrlPolicy.java`, `exception/InvalidUrlException.java`, testy.
 - **Definition of Done:**
-  - [ ] Odrzucane: `javascript:alert(1)`, `data:...`, `file:///etc/passwd`, `ftp://x`, `example.com` (bez schematu), `http://` (bez hosta), > 2048 znaków, URL wskazujący na `APP_BASE_URL`
-  - [ ] Akceptowane: `http://`/`https://` z hostem, z query i fragmentem, `HTTPS://` (wielkie litery)
+  - [x] Odrzucane: `javascript:alert(1)`, `data:...`, `file:///etc/passwd`, `ftp://x`, `example.com` (bez schematu), `http://` (bez hosta), > 2048 znaków, URL wskazujący na `APP_BASE_URL`
+  - [x] Akceptowane: `http://`/`https://` z hostem, z query i fragmentem, `HTTPS://` (wielkie litery)
 - **Testy:** jednostkowe `@ParameterizedTest` dla walidatora i polityki.
 - **Zależności:** T-07 (AppProperties)
 - **Do nauki:** własne `ConstraintValidator`; budowa `java.net.URI` i wyjątek `URISyntaxException`.
@@ -135,7 +135,7 @@
 #### T-09: Tworzenie linku – `POST /api/urls`
 - **Branch:** `feat/create-short-url-api`
 - **Kroki:**
-  1. DTO: `CreateShortUrlRequest(@NotBlank @Size(max=2048) @ValidUrl String url)`, `ShortUrlResponse(code, shortUrl, originalUrl, createdAt)`.
+  1. DTO: `CreateShortUrlRequest(@NotBlank @Size(max=2048) @ValidUrl String url)`, `ShortUrlResponse(code, shortUrl, originalUrl, createdAt)`. `trim()` pola `url` w kompaktowym konstruktorze `CreateShortUrlRequest` (zobowiązanie z review T-08, R4).
   2. `ShortUrlService.create`: polityka URL → pętla max 5 prób (`existsByCode` + `saveAndFlush`, łapanie `DataIntegrityViolationException`) → `CodeGenerationException`.
   3. `ShortUrlApiController` → `201 Created` + nagłówek `Location: /api/urls/{code}`.
   4. `GlobalExceptionHandler` (`@RestControllerAdvice`, `ProblemDetail`) – mapowanie z `architecture.md` §5 (400, 503, 500).

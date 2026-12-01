@@ -182,9 +182,9 @@
   3. Konfiguracja CORS dla `/api/**` (`WebConfig`, origin z `app.cors.allowed-origins`) – NFR-5.
 - **Pliki:** `dto/ShortUrlDetailsResponse.java`, `controller/ShortUrlApiController.java`, `config/WebConfig.java`, testy.
 - **Definition of Done:**
-  - [ ] `200` z polami zgodnymi z README (`expiresAt: null`), daty w ISO-8601 UTC
-  - [ ] Nieistniejący kod → `404`
-  - [ ] Preflight `OPTIONS` z originem `http://localhost:5173` → dozwolony; z innym originem → odrzucony
+  - [x] `200` z polami zgodnymi z README (`expiresAt: null`), daty w ISO-8601 UTC
+  - [x] Nieistniejący kod → `404`
+  - [x] Preflight `OPTIONS` z originem `http://localhost:5173` → dozwolony; z innym originem → odrzucony
 - **Testy:** `@WebMvcTest` (200, 404, CORS), integracyjny: utworzenie → 2× przekierowanie → `clickCount = 2`.
 - **Zależności:** T-10
 - **Do nauki:** CORS i żądania preflight; serializacja `Instant` w Jacksonie.

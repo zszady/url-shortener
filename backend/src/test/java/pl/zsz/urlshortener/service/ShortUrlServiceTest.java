@@ -7,6 +7,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataIntegrityViolationException;
 import pl.zsz.urlshortener.config.AppProperties;
+import pl.zsz.urlshortener.dto.ShortUrlDetailsResponse;
 import pl.zsz.urlshortener.dto.ShortUrlResponse;
 import pl.zsz.urlshortener.exception.CodeGenerationException;
 import pl.zsz.urlshortener.exception.InvalidUrlException;
@@ -152,6 +153,26 @@ class ShortUrlServiceTest {
 		ShortUrl shortUrl = ShortUrl.create("abc1234", "https://example.com", Clock.fixed(withNanos, ZoneOffset.UTC));
 
 		assertThat(shortUrl.getCreatedAt()).isEqualTo(Instant.parse("2026-11-30T12:00:00.123456Z"));
+	}
+
+	@Test
+	void shouldReturnDetailsWithoutIncrementingClickCount() {
+		Clock fixed = Clock.fixed(Instant.parse("2026-11-30T12:00:00Z"), ZoneOffset.UTC);
+		when(repository.findByCode("abc1234"))
+				.thenReturn(Optional.of(ShortUrl.create("abc1234", "https://example.com", fixed)));
+
+		ShortUrlDetailsResponse details = service.getDetails("abc1234");
+
+		assertThat(details).isEqualTo(new ShortUrlDetailsResponse("abc1234", "https://sho.rt/abc1234",
+				"https://example.com", Instant.parse("2026-11-30T12:00:00Z"), 0, null));
+		verify(repository, never()).incrementClickCount(anyString());
+	}
+
+	@Test
+	void shouldThrowNotFoundForUnknownCodeInDetails() {
+		when(repository.findByCode("nope999")).thenReturn(Optional.empty());
+
+		assertThatThrownBy(() -> service.getDetails("nope999")).isInstanceOf(ShortUrlNotFoundException.class);
 	}
 
 }

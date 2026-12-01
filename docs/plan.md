@@ -81,8 +81,8 @@
   3. W ustawieniach GitHub: ochrona `main` (wymagany PR i zielone oba joby).
 - **Pliki:** `.github/workflows/ci.yml`.
 - **Definition of Done:**
-  - [ ] Oba joby zielone na PR
-  - [ ] Testcontainers działa w CI (test `contextLoads` przechodzi)
+  - [x] Oba joby zielone na PR
+  - [x] Testcontainers działa w CI (test `contextLoads` przechodzi)
   - [ ] Drugi przebieg korzysta z cache (krótszy czas)
   - [ ] Branch protection na `main` włączona
 - **Testy:** celowo zepsuty test na osobnym branchu → CI czerwone (sprawdzenie, że CI naprawdę pilnuje).

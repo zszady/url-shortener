@@ -60,7 +60,10 @@ export function App() {
 
   return (
     <main className="container">
-      <h1>URL Shortener</h1>
+      <header className="page-header">
+        <h1>URL Shortener</h1>
+        <p className="page-header__subtitle">Wklej długi adres, a dostaniesz krótki link do udostępnienia.</p>
+      </header>
       <ShortenForm loading={loading} onSubmit={handleSubmit} />
       {error && <ErrorMessage message={error.message} detail={error.detail} />}
       {result && (

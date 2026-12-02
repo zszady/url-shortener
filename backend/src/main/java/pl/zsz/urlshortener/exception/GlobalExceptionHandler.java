@@ -29,6 +29,20 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 		return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, e.getMessage());
 	}
 
+	@ExceptionHandler(ShortUrlExpiredException.class)
+	ProblemDetail handleExpired(ShortUrlExpiredException e) {
+		return ProblemDetail.forStatusAndDetail(HttpStatus.GONE, "Short URL has expired");
+	}
+
+	@ExceptionHandler(InvalidExpirationException.class)
+	ProblemDetail handleInvalidExpiration(InvalidExpirationException e) {
+		ProblemDetail body = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST,
+				"The provided expiration date is invalid");
+		// Same "errors" shape as bean validation failures, so clients can attach the message to the date field.
+		body.setProperty("errors", List.of(Map.of("field", "expiresAt", "message", e.getMessage())));
+		return body;
+	}
+
 	@ExceptionHandler(InvalidUrlException.class)
 	ProblemDetail handleInvalidUrl(InvalidUrlException e) {
 		// Messages of InvalidUrlException are fixed texts and never contain the submitted URL.
@@ -77,14 +91,21 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 				.sorted()
 				.toList());
 		// One field can fail several constraints in random order, so detail is fixed and the specifics go to "errors".
-		// Without the isEmpty check, allMatch on no field errors (e.g. a class-level constraint) would be true.
 		List<FieldError> fieldErrors = ex.getBindingResult().getFieldErrors();
-		boolean onlyAliasInvalid = !fieldErrors.isEmpty()
-				&& fieldErrors.stream().allMatch(error -> "alias".equals(error.getField()));
-		String detail = onlyAliasInvalid ? "The provided alias is invalid" : "The provided URL is invalid";
+		String detail = switch (onlyInvalidField(fieldErrors)) {
+			case "alias" -> "The provided alias is invalid";
+			case "expiresAt" -> "The provided expiration date is invalid";
+			default -> "The provided URL is invalid";
+		};
 		ProblemDetail body = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, detail);
 		body.setProperty("errors", errors);
 		return handleExceptionInternal(ex, body, headers, HttpStatus.BAD_REQUEST, request);
+	}
+
+	// Name of the field when every error concerns that one field; empty otherwise (also when there are no field errors).
+	private static String onlyInvalidField(List<FieldError> fieldErrors) {
+		List<String> fields = fieldErrors.stream().map(FieldError::getField).distinct().toList();
+		return fields.size() == 1 ? fields.getFirst() : "";
 	}
 
 	@Override

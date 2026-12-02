@@ -30,7 +30,7 @@ export function ShortUrlResult({ result, refreshing, refreshDisabled = false, re
   }, []);
   // A freshly created link (POST response) has no stats yet, so it has 0 clicks.
   const clickCount = 'clickCount' in result ? result.clickCount : 0;
-  const expiresAt = 'expiresAt' in result ? result.expiresAt : null;
+  const { expiresAt } = result;
 
   return (
     <section className="result" aria-labelledby="result-heading">

@@ -310,6 +310,7 @@ h3 {
 }
 
 .shorten-form__alias-label,
+.shorten-form__expires-label,
 .shorten-form button {
   margin-top: var(--space-2);
 }

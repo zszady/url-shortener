@@ -23,7 +23,7 @@ class GlobalExceptionHandlerTest {
 	@Test
 	void shouldNotUseAliasDetailWhenThereAreNoFieldErrors() throws Exception {
 		// A class-level constraint produces only a global ObjectError and no FieldError.
-		CreateShortUrlRequest request = new CreateShortUrlRequest("https://example.com", "my-link");
+		CreateShortUrlRequest request = new CreateShortUrlRequest("https://example.com", "my-link", null);
 		BeanPropertyBindingResult bindingResult = new BeanPropertyBindingResult(request, "createShortUrlRequest");
 		bindingResult.addError(new ObjectError("createShortUrlRequest", "Request is inconsistent"));
 		MethodParameter parameter = new MethodParameter(

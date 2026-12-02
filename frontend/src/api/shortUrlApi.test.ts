@@ -15,6 +15,7 @@ const created: ShortUrlResponse = {
   shortUrl: 'http://localhost:8080/aB3xY9k',
   originalUrl: 'https://example.com/path?param=1',
   createdAt: '2026-11-30T12:00:00Z',
+  expiresAt: null,
 };
 
 const details: ShortUrlDetails = { ...created, clickCount: 42, expiresAt: null };
@@ -75,6 +76,29 @@ describe('createShortUrl', () => {
     expect(fetchMock).toHaveBeenCalledWith(
       '/api/urls',
       expect.objectContaining({ body: JSON.stringify({ url: 'https://example.com', alias: 'moj-link' }) }),
+    );
+  });
+
+  it('sends expiresAt when provided and returns it from the response', async () => {
+    const expiresAt = '2027-01-01T00:00:00.000Z';
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(jsonResponse({ ...created, expiresAt }, 201));
+
+    await expect(createShortUrl({ url: 'https://example.com', expiresAt })).resolves.toMatchObject({ expiresAt });
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/urls',
+      expect.objectContaining({ body: JSON.stringify({ url: 'https://example.com', expiresAt }) }),
+    );
+  });
+
+  it('omits an empty expiresAt from the request body', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(jsonResponse(created, 201));
+
+    await createShortUrl({ url: 'https://example.com', expiresAt: '' });
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/urls',
+      expect.objectContaining({ body: JSON.stringify({ url: 'https://example.com' }) }),
     );
   });
 

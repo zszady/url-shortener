@@ -10,6 +10,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import pl.zsz.urlshortener.config.AppProperties;
+import pl.zsz.urlshortener.exception.ShortUrlExpiredException;
 import pl.zsz.urlshortener.exception.ShortUrlNotFoundException;
 import pl.zsz.urlshortener.service.ShortUrlService;
 
@@ -94,6 +95,26 @@ class RedirectControllerTest {
 		mockMvc.perform(get("/aB3xY9k"))
 				.andExpect(status().isFound())
 				.andExpect(header().string("Location", expected));
+	}
+
+	@Test
+	void shouldReturn410ProblemDetailWhenLinkExpired() throws Exception {
+		when(service.resolveForRedirect("old1234")).thenThrow(new ShortUrlExpiredException("old1234"));
+
+		mockMvc.perform(get("/old1234"))
+				.andExpect(status().isGone())
+				.andExpect(header().string("Content-Type", "application/problem+json"))
+				.andExpect(jsonPath("$.status").value(410))
+				.andExpect(jsonPath("$.detail").value("Short URL has expired"));
+	}
+
+	@Test
+	void shouldReturn410OnHeadWhenLinkExpired() throws Exception {
+		when(service.getOriginalUrl("old1234")).thenThrow(new ShortUrlExpiredException("old1234"));
+
+		mockMvc.perform(head("/old1234")).andExpect(status().isGone());
+
+		verify(service, never()).resolveForRedirect(anyString());
 	}
 
 }

@@ -10,13 +10,17 @@ import pl.zsz.urlshortener.dto.ShortUrlDetailsResponse;
 import pl.zsz.urlshortener.dto.ShortUrlResponse;
 import pl.zsz.urlshortener.exception.AliasAlreadyExistsException;
 import pl.zsz.urlshortener.exception.CodeGenerationException;
+import pl.zsz.urlshortener.exception.InvalidExpirationException;
 import pl.zsz.urlshortener.exception.ReservedAliasException;
+import pl.zsz.urlshortener.exception.ShortUrlExpiredException;
 import pl.zsz.urlshortener.exception.ShortUrlNotFoundException;
 import pl.zsz.urlshortener.model.ShortUrl;
 import pl.zsz.urlshortener.repository.ShortUrlRepository;
 
 import java.net.URI;
 import java.time.Clock;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.Locale;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -25,6 +29,9 @@ import java.util.stream.Collectors;
 public class ShortUrlService {
 
 	static final int MAX_ATTEMPTS = 5;
+
+	// Keeps dates within 4-digit years: plain ISO-8601 for clients and far below PostgreSQL's timestamptz limit.
+	static final Instant MAX_EXPIRES_AT = Instant.parse("9999-12-31T23:59:59Z");
 
 	private static final Logger log = LoggerFactory.getLogger(ShortUrlService.class);
 
@@ -49,16 +56,20 @@ public class ShortUrlService {
 
 	/**
 	 * Creates a short URL with the given alias, or with a generated code when {@code alias} is null.
+	 * {@code expiresAt} is optional; when set it must be in the future according to the injected {@link Clock}.
 	 * <p>
 	 * Intentionally not {@code @Transactional}: a failed saveAndFlush marks the surrounding transaction
 	 * as rollback-only, so every attempt must run in its own (repository-level) transaction.
 	 */
-	public ShortUrlResponse create(String url, String alias) {
+	public ShortUrlResponse create(String url, String alias, Instant requestedExpiresAt) {
 		urlPolicy.check(url);
+		// Validate the exact value PostgreSQL will store (microseconds), so a sub-microsecond future date cannot slip through.
+		Instant expiresAt = requestedExpiresAt == null ? null : requestedExpiresAt.truncatedTo(ChronoUnit.MICROS);
+		checkExpiresAt(expiresAt);
 		// Safe after the policy check, which already parsed the same string with URI.create.
 		String targetHost = URI.create(url).getHost();
 		if (alias != null) {
-			return createWithAlias(url, alias, targetHost);
+			return createWithAlias(url, alias, expiresAt, targetHost);
 		}
 		for (int attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
 			String code = codeGenerator.generate();
@@ -66,7 +77,7 @@ public class ShortUrlService {
 				continue;
 			}
 			try {
-				return save(code, url, targetHost);
+				return save(code, url, expiresAt, targetHost);
 			} catch (DataIntegrityViolationException e) {
 				// Another request inserted the same code between existsByCode and the INSERT.
 				log.debug("Code collision on insert: code={}", code);
@@ -76,7 +87,7 @@ public class ShortUrlService {
 		throw new CodeGenerationException("Could not generate a unique code after " + MAX_ATTEMPTS + " attempts");
 	}
 
-	private ShortUrlResponse createWithAlias(String url, String alias, String targetHost) {
+	private ShortUrlResponse createWithAlias(String url, String alias, Instant expiresAt, String targetHost) {
 		// Case-insensitive, so "API" or "Admin" cannot be used to imitate a reserved path.
 		if (reservedAliases.contains(alias.toLowerCase(Locale.ROOT))) {
 			throw new ReservedAliasException(alias);
@@ -86,7 +97,7 @@ public class ShortUrlService {
 			throw new AliasAlreadyExistsException(alias);
 		}
 		try {
-			return save(alias, url, targetHost);
+			return save(alias, url, expiresAt, targetHost);
 		} catch (DataIntegrityViolationException e) {
 			// Only a row with this code proves a race on the UNIQUE constraint; any other violation is a real
 			// error and must surface as 500 instead of being masked as "alias taken".
@@ -98,8 +109,20 @@ public class ShortUrlService {
 		}
 	}
 
-	private ShortUrlResponse save(String code, String url, String targetHost) {
-		ShortUrl saved = repository.saveAndFlush(ShortUrl.create(code, url, clock));
+	private void checkExpiresAt(Instant expiresAt) {
+		if (expiresAt == null) {
+			return;
+		}
+		if (!expiresAt.isAfter(Instant.now(clock))) {
+			throw new InvalidExpirationException("Expiration date must be in the future");
+		}
+		if (expiresAt.isAfter(MAX_EXPIRES_AT)) {
+			throw new InvalidExpirationException("Expiration date must not be later than 9999-12-31T23:59:59Z");
+		}
+	}
+
+	private ShortUrlResponse save(String code, String url, Instant expiresAt, String targetHost) {
+		ShortUrl saved = repository.saveAndFlush(ShortUrl.create(code, url, expiresAt, clock));
 		// Key-value pairs become separate JSON fields in structured logs; the message keeps them readable locally.
 		log.atInfo().addKeyValue("code", code).addKeyValue("targetHost", targetHost)
 				.log("Short URL created: code={}, targetHost={}", code, targetHost);
@@ -108,6 +131,7 @@ public class ShortUrlService {
 
 	/**
 	 * Returns the target URL and counts the click with an atomic UPDATE (no read-modify-write in Java).
+	 * An expired link throws {@link ShortUrlExpiredException} before the counter is touched.
 	 */
 	@Transactional
 	public String resolveForRedirect(String code) {
@@ -122,12 +146,15 @@ public class ShortUrlService {
 
 	/**
 	 * Read-only lookup used by HEAD requests, which must not change the click counter.
+	 * Throws {@link ShortUrlExpiredException} for an expired link, so HEAD and GET answer the same way.
 	 */
 	@Transactional(readOnly = true)
 	public String getOriginalUrl(String code) {
-		return repository.findByCode(code)
-				.map(ShortUrl::getOriginalUrl)
-				.orElseThrow(() -> new ShortUrlNotFoundException(code));
+		ShortUrl shortUrl = repository.findByCode(code).orElseThrow(() -> new ShortUrlNotFoundException(code));
+		if (shortUrl.isExpiredAt(Instant.now(clock))) {
+			throw new ShortUrlExpiredException(code);
+		}
+		return shortUrl.getOriginalUrl();
 	}
 
 	/**

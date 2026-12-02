@@ -27,7 +27,7 @@ public class ShortUrlApiController {
 
 	@PostMapping
 	public ResponseEntity<ShortUrlResponse> create(@Valid @RequestBody CreateShortUrlRequest request) {
-		ShortUrlResponse response = service.create(request.url(), request.alias());
+		ShortUrlResponse response = service.create(request.url(), request.alias(), request.expiresAt());
 		return ResponseEntity.created(URI.create("/api/urls/" + response.code())).body(response);
 	}
 

@@ -1,7 +1,12 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { INVALID_ALIAS_MESSAGE, RESERVED_ALIAS_MESSAGE } from '../utils/validateAlias';
+import {
+  PAST_EXPIRES_AT_MESSAGE,
+  TOO_LATE_EXPIRES_AT_MESSAGE,
+  toDateTimeLocalValue,
+} from '../utils/validateExpiresAt';
 import { EMPTY_URL_MESSAGE, INVALID_URL_MESSAGE } from '../utils/validateUrl';
 import { ShortenForm } from './ShortenForm';
 
@@ -81,7 +86,7 @@ describe('ShortenForm', () => {
       expect(alias).toHaveAttribute('aria-invalid', 'false');
     });
 
-    it('keeps a logical focus order: URL, alias, submit button', async () => {
+    it('keeps a logical focus order: URL, alias, expiration, submit button', async () => {
       const user = userEvent.setup();
       render(<ShortenForm loading={false} onSubmit={vi.fn()} />);
 
@@ -89,6 +94,8 @@ describe('ShortenForm', () => {
       expect(screen.getByLabelText('Adres URL')).toHaveFocus();
       await user.tab();
       expect(screen.getByLabelText(aliasLabel)).toHaveFocus();
+      await user.tab();
+      expect(screen.getByLabelText('Wygasa (opcjonalnie)')).toHaveFocus();
       await user.tab();
       expect(screen.getByRole('button', { name: 'Skróć' })).toHaveFocus();
     });
@@ -158,6 +165,108 @@ describe('ShortenForm', () => {
       expect(screen.getByLabelText('Adres URL')).toHaveFocus();
       expect(screen.getByText(EMPTY_URL_MESSAGE)).toBeInTheDocument();
       expect(screen.getByText(INVALID_ALIAS_MESSAGE)).toBeInTheDocument();
+    });
+  });
+
+  describe('expiration date', () => {
+    const expiresLabel = 'Wygasa (opcjonalnie)';
+    const NOW = new Date(2026, 11, 2, 12, 30).getTime();
+
+    beforeEach(() => {
+      // Only Date is faked, so user-event's internal timers keep working.
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(NOW);
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('omits expiresAt when the field is empty', async () => {
+      const user = userEvent.setup();
+      const onSubmit = vi.fn();
+      render(<ShortenForm loading={false} onSubmit={onSubmit} />);
+
+      await user.type(screen.getByLabelText('Adres URL'), 'https://example.com{Enter}');
+
+      expect(onSubmit).toHaveBeenCalledWith({ url: 'https://example.com/' });
+    });
+
+    it('submits the date converted to ISO-8601 UTC', async () => {
+      const user = userEvent.setup();
+      const onSubmit = vi.fn();
+      render(<ShortenForm loading={false} onSubmit={onSubmit} />);
+
+      await user.type(screen.getByLabelText('Adres URL'), 'https://example.com');
+      await user.type(screen.getByLabelText(expiresLabel), '2027-01-01T10:00');
+      await user.click(screen.getByRole('button', { name: 'Skróć' }));
+
+      expect(onSubmit).toHaveBeenCalledWith({
+        url: 'https://example.com/',
+        expiresAt: new Date('2027-01-01T10:00').toISOString(),
+      });
+    });
+
+    it.each([
+      ['in the past', '2026-12-01T12:00', PAST_EXPIRES_AT_MESSAGE],
+      ['too far in the future', '10000-01-02T00:00', TOO_LATE_EXPIRES_AT_MESSAGE],
+    ])('rejects a date %s with an accessible error and focus', async (_, value, message) => {
+      const user = userEvent.setup();
+      const onSubmit = vi.fn();
+      render(<ShortenForm loading={false} onSubmit={onSubmit} />);
+      const input = screen.getByLabelText(expiresLabel);
+
+      await user.type(screen.getByLabelText('Adres URL'), 'https://example.com');
+      // jsdom drops datetime-local values it cannot parse, so the extreme value is set directly.
+      fireEvent.change(input, { target: { value } });
+      await user.click(screen.getByRole('button', { name: 'Skróć' }));
+
+      expect(onSubmit).not.toHaveBeenCalled();
+      expect(input).toHaveAttribute('aria-invalid', 'true');
+      expect(input).toHaveAccessibleDescription(expect.stringContaining(message));
+      expect(input).toHaveFocus();
+    });
+
+    it('sets min to the current local time', () => {
+      render(<ShortenForm loading={false} onSubmit={vi.fn()} />);
+
+      expect(screen.getByLabelText(expiresLabel)).toHaveAttribute('min', toDateTimeLocalValue(NOW));
+    });
+
+    it('shows and focuses an expiration error coming from the API', () => {
+      render(
+        <ShortenForm
+          loading={false}
+          onSubmit={vi.fn()}
+          serverError={{ message: 'Błąd z serwera', field: 'expiresAt' }}
+        />,
+      );
+
+      const input = screen.getByLabelText(expiresLabel);
+      expect(input).toHaveAttribute('aria-invalid', 'true');
+      expect(input).toHaveAccessibleDescription(expect.stringContaining('Błąd z serwera'));
+      expect(input).toHaveFocus();
+    });
+  });
+
+  describe('server field errors', () => {
+    it('shows and focuses an alias error coming from the API', () => {
+      render(<ShortenForm loading={false} onSubmit={vi.fn()} serverError={{ message: 'Zajęty', field: 'alias' }} />);
+
+      const alias = screen.getByLabelText('Własny alias (opcjonalnie)');
+      expect(alias).toHaveAttribute('aria-invalid', 'true');
+      expect(alias).toHaveAccessibleDescription(expect.stringContaining('Zajęty'));
+      expect(alias).toHaveFocus();
+    });
+
+    it('reports which field was edited so the parent can clear its server error', async () => {
+      const user = userEvent.setup();
+      const onFieldChange = vi.fn();
+      render(<ShortenForm loading={false} onSubmit={vi.fn()} onFieldChange={onFieldChange} />);
+
+      await user.type(screen.getByLabelText('Własny alias (opcjonalnie)'), 'a');
+
+      expect(onFieldChange).toHaveBeenCalledWith('alias');
     });
   });
 });

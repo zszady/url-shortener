@@ -16,9 +16,9 @@ URL Shortener to aplikacja full-stack: jednostronicowy frontend (React + TypeScr
 |----|-------------------|------|-------|
 | FR-1 | Skrócenie URL: walidacja (http/https, ≤ 2048 znaków), kod 7 znaków base62, do 5 prób przy kolizji, odpowiedź z `code` i `shortUrl` | Tak | Walidacja po obu stronach (FE dla UX, BE jako źródło prawdy). Patrz luki #4, #5, #6. |
 | FR-2 | `GET /{code}` → `302` + `Location`; brak kodu → `404`; licznik +1 | Tak | Licznik atomowo w SQL. Patrz luki #9 (HEAD), #10 (cache 302). |
-| FR-3 | `GET /api/urls/{code}` – szczegóły i liczba kliknięć | Tak | Zwraca też `expiresAt` (na razie zawsze `null`). |
+| FR-3 | `GET /api/urls/{code}` – szczegóły i liczba kliknięć | Tak | Zwraca też `expiresAt` (`null` albo data wygaśnięcia, FR-5); dla wygasłego linku nadal `200`. |
 | FR-4 | Własny alias 3–30 znaków `[a-zA-Z0-9-_]`, `409` gdy zajęty, słowa zarezerwowane (`app.alias.reserved`), alias rozróżnia wielkość liter | Nie (po MVP) | **Wdrożone w T-18.** Kolumna `code VARCHAR(30)` wystarczyła – brak migracji. Luka #13 rozstrzygnięta. Szczegóły: §5 „Własny alias (FR-4)”. |
-| FR-5 | Data wygaśnięcia, wygasły link → `410 Gone` | Nie (po MVP) | Kolumna `expires_at` już jest w schemacie. Patrz luka #14. |
+| FR-5 | Data wygaśnięcia, wygasły link → `410 Gone` | Nie (po MVP) | **Wdrożone w T-19.** Kolumna `expires_at` z changesetu 001 – brak migracji. Wygasły od chwili `expiresAt` włącznie, sprawdzane na wstrzykniętym `Clock` w `getOriginalUrl` (GET i HEAD) przed atomowym `UPDATE`. Luka #14 rozstrzygnięta. |
 | FR-6 | Lista ostatnich linków w localStorage | Nie (po MVP) | Wyłącznie frontend. |
 | MVP-4 | „Podgląd podstawowych informacji o linku” | Tak | Niejasne, czy tylko w API, czy też w UI – patrz luka #3. |
 
@@ -147,12 +147,13 @@ Gdy żądanie zawiera `alias`, `ShortUrlService.create(url, alias)` nie losuje k
 
 | Wyjątek | Status | `detail` (przykład) |
 |---------|--------|---------------------|
-| `MethodArgumentNotValidException`, `InvalidUrlException` | 400 | "The provided URL is invalid" (+ właściwość `errors` z listą pól); gdy wszystkie błędy pól dotyczą `alias`: "The provided alias is invalid" |
+| `MethodArgumentNotValidException`, `InvalidUrlException` | 400 | "The provided URL is invalid" (+ właściwość `errors` z listą pól); gdy wszystkie błędy pól dotyczą `alias`: "The provided alias is invalid"; gdy wszystkie dotyczą `expiresAt`: "The provided expiration date is invalid" |
+| `InvalidExpirationException` (FR-5) | 400 | "The provided expiration date is invalid" + `errors[field=expiresAt]` (data ≤ teraz wg `Clock` po przycięciu do µs albo > `9999-12-31T23:59:59Z`) |
 | `HttpMessageNotReadableException` | 400 | "Malformed request body" |
 | `ShortUrlNotFoundException` | 404 | "Short URL with code 'xyz' not found" |
 | `ReservedAliasException` (FR-4) | 400 | "This alias is reserved" + `errors: [{"field": "alias", "message": ...}]` (ten sam kształt co błędy Bean Validation) |
 | `AliasAlreadyExistsException` (FR-4) | 409 | "Alias is already taken" (także wyścig na `UNIQUE` potwierdzony przez `existsByCode`) |
-| `ShortUrlExpiredException` (po MVP) | 410 | "Short URL has expired" |
+| `ShortUrlExpiredException` (FR-5) | 410 | "Short URL has expired" |
 | `CodeGenerationException` | 503 | "Could not generate a unique code, please try again" |
 | inne `Exception` | 500 | "An unexpected error occurred" (szczegóły tylko w logu) |
 
@@ -359,7 +360,7 @@ frontend/src/
 
 - **Klient API**: cienka warstwa na `fetch` (bez axiosa). Funkcje zwracają typowane dane albo rzucają `ApiError` z polami z `ProblemDetail` (`status`, `title`, `detail`). Bazowa ścieżka względna `/api` – w dev obsłuży ją proxy Vite (`server.proxy['/api'] = 'http://localhost:8080'`).
 - **Stan**: `useState` w `App` (`result`, `error`, `loading`) przekazywany propsami. Przy jednym ekranie Redux/Zustand/React Query to zbędna złożoność. FR-6 (po MVP): mały hook `useRecentLinks` nad `localStorage` z obsługą błędów parsowania.
-- **Obsługa błędów**: dla błędu z `ProblemDetail` pokazujemy polski komunikat zależny od statusu (R-10; mapa w `utils/apiErrorMessage.ts`), a angielski `detail` z serwera jako uzupełnienie „Szczegóły”; źródło błędu rozpoznajemy po `ApiError.source` (`problem`/`client`); bez `ProblemDetail` klient (`ApiError`) rozróżnia: brak sieci (status 0) oraz `502`/`503`/`504` → „Serwer jest niedostępny, spróbuj ponownie”; inne `4xx`/`5xx` → „Wystąpił błąd serwera, spróbuj ponownie”; `2xx` o złym kształcie → „Nieoczekiwana odpowiedź serwera, spróbuj ponownie” (z prawdziwym statusem). Błąd czyścimy przy kolejnym wysłaniu. FR-4: `409` → „Ten alias jest już zajęty”; `400`, w którym wszystkie `errors` dotyczą pola `alias` (ta sama reguła co w backendzie) → komunikat o aliasie zamiast o URL-u. Pusty alias nie trafia do żądania. Lista zarezerwowanych w `validateAlias.ts` to tylko podpowiedź – rozstrzyga backend.
+- **Obsługa błędów**: dla błędu z `ProblemDetail` pokazujemy polski komunikat zależny od statusu (R-10; mapa w `utils/apiErrorMessage.ts`), a angielski `detail` z serwera jako uzupełnienie „Szczegóły”; źródło błędu rozpoznajemy po `ApiError.source` (`problem`/`client`); bez `ProblemDetail` klient (`ApiError`) rozróżnia: brak sieci (status 0) oraz `502`/`503`/`504` → „Serwer jest niedostępny, spróbuj ponownie”; inne `4xx`/`5xx` → „Wystąpił błąd serwera, spróbuj ponownie”; `2xx` o złym kształcie → „Nieoczekiwana odpowiedź serwera, spróbuj ponownie” (z prawdziwym statusem). Błąd czyścimy przy kolejnym wysłaniu. Błędy pojedynczego pola pokazujemy przy tym polu (z fokusem), bez globalnego alertu: `400`, w którym wszystkie `errors` dotyczą jednego pola (`alias` albo `expiresAt`), oraz `409` (alias zajęty – jedyne źródło `409` w backendzie; przy kolejnym konflikcie rozróżniać po `type`). Błąd URL-a albo kilku pól → globalny alert. FR-5: `expiresAt` z `datetime-local` (czas lokalny) wysyłamy jako `toISOString()`; walidacja klienta: przyszłość, ≤ `9999-12-31T23:59:59Z`, odrzucenie nieistniejących godzin przy zmianie czasu. Pusty alias nie trafia do żądania. Lista zarezerwowanych w `validateAlias.ts` to tylko podpowiedź – rozstrzyga backend.
 - **Kopiowanie**: `navigator.clipboard.writeText`; Clipboard API działa tylko w bezpiecznym kontekście (`localhost` się kwalifikuje). Gdy zawiedzie – komunikat „Nie udało się skopiować, zaznacz link ręcznie”.
 - **Dostępność**: `<form onSubmit>` (Enter działa natywnie), `<label htmlFor>` przy polu, `type="url"` z `noValidate` (własne komunikaty zamiast natywnych dymków), `aria-invalid` + `aria-describedby` przy błędzie, `role="alert"`/`aria-live="polite"` dla błędów i „Skopiowano!”, przycisk zablokowany (`disabled`/`aria-busy`) podczas ładowania, widoczny focus, kontrast min. 4.5:1.
 - **Responsywność**: jedna kolumna, `max-width` kontenera, zwykły CSS (bez frameworka UI).

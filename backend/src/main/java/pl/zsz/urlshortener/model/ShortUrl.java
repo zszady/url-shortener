@@ -41,16 +41,32 @@ public class ShortUrl {
 		// required by JPA
 	}
 
-	private ShortUrl(String code, String originalUrl, Instant createdAt) {
+	private ShortUrl(String code, String originalUrl, Instant createdAt, Instant expiresAt) {
 		this.code = Objects.requireNonNull(code, "code");
 		this.originalUrl = Objects.requireNonNull(originalUrl, "originalUrl");
 		this.createdAt = Objects.requireNonNull(createdAt, "createdAt");
+		this.expiresAt = expiresAt;
 		this.clickCount = 0;
 	}
 
 	public static ShortUrl create(String code, String originalUrl, Clock clock) {
+		return create(code, originalUrl, null, clock);
+	}
+
+	/**
+	 * @param expiresAt moment from which the link no longer redirects, or {@code null} for a link that never expires
+	 */
+	public static ShortUrl create(String code, String originalUrl, Instant expiresAt, Clock clock) {
 		// PostgreSQL stores microseconds; truncating keeps the POST response equal to the persisted value.
-		return new ShortUrl(code, originalUrl, Instant.now(clock).truncatedTo(ChronoUnit.MICROS));
+		return new ShortUrl(code, originalUrl, Instant.now(clock).truncatedTo(ChronoUnit.MICROS),
+				expiresAt == null ? null : expiresAt.truncatedTo(ChronoUnit.MICROS));
+	}
+
+	/**
+	 * A link is expired from the instant {@code expiresAt} on (inclusive), the mirror of "must be in the future".
+	 */
+	public boolean isExpiredAt(Instant now) {
+		return expiresAt != null && !now.isBefore(expiresAt);
 	}
 
 	public Long getId() {
@@ -96,7 +112,7 @@ public class ShortUrl {
 
 	@Override
 	public String toString() {
-		return "ShortUrl{id=" + id + ", code='" + code + "', createdAt=" + createdAt + ", clickCount=" + clickCount + "}";
+		return "ShortUrl{id=" + id + ", code='" + code + "', createdAt=" + createdAt + ", expiresAt=" + expiresAt + ", clickCount=" + clickCount + "}";
 	}
 
 }

@@ -3,18 +3,40 @@ import { ApiError, SERVER_ERROR_MESSAGE, UNEXPECTED_RESPONSE_MESSAGE } from '../
 export type DisplayError = {
   message: string;
   detail?: string;
+  /** Set when the message belongs next to a specific form field instead of the global alert. */
+  field?: FormField;
 };
+
+/** Form fields that can display a server error next to themselves. */
+export type FormField = 'alias' | 'expiresAt';
 
 export const INVALID_URL_API_MESSAGE = 'Podany adres jest nieprawidłowy.';
 export const CODE_GENERATION_MESSAGE = 'Nie udało się wygenerować kodu, spróbuj ponownie.';
 export const ALIAS_TAKEN_MESSAGE = 'Ten alias jest już zajęty, wybierz inny.';
 export const INVALID_ALIAS_API_MESSAGE = 'Podany alias jest niedozwolony, wybierz inny.';
+export const INVALID_EXPIRES_AT_API_MESSAGE = 'Podana data wygaśnięcia jest nieprawidłowa.';
 
 const STATUS_MESSAGES: Record<number, string> = {
   400: INVALID_URL_API_MESSAGE,
-  409: ALIAS_TAKEN_MESSAGE,
   503: CODE_GENERATION_MESSAGE,
 };
+
+const FIELD_MESSAGES: Record<FormField, string> = {
+  alias: INVALID_ALIAS_API_MESSAGE,
+  expiresAt: INVALID_EXPIRES_AT_API_MESSAGE,
+};
+
+function isFormField(value: string): value is FormField {
+  return value in FIELD_MESSAGES;
+}
+
+function singleErrorField(error: ApiError): FormField | null {
+  const [first] = error.errors;
+  if (!first || !isFormField(first.field) || !error.errors.every((e) => e.field === first.field)) {
+    return null;
+  }
+  return first.field;
+}
 
 /** Turns any error into a Polish message, keeping the English server `detail` as a supplement (R-10). */
 export function toDisplayError(error: unknown): DisplayError {
@@ -25,9 +47,16 @@ export function toDisplayError(error: unknown): DisplayError {
   if (error.source === 'client') {
     return { message: error.detail };
   }
-  // Same rule as the backend: alias message only when every field error concerns the alias.
-  if (error.status === 400 && error.errors.length > 0 && error.errors.every((e) => e.field === 'alias')) {
-    return { message: INVALID_ALIAS_API_MESSAGE, detail: error.detail };
+  // Only a conflict on the alias can return 409 (no "errors" in the body).
+  if (error.status === 409) {
+    return { message: ALIAS_TAKEN_MESSAGE, detail: error.detail, field: 'alias' };
+  }
+  // Same rule as the backend: a field message only when every field error concerns that one field.
+  if (error.status === 400) {
+    const field = singleErrorField(error);
+    if (field) {
+      return { message: FIELD_MESSAGES[field], detail: error.detail, field };
+    }
   }
   return {
     message: STATUS_MESSAGES[error.status] ?? SERVER_ERROR_MESSAGE,

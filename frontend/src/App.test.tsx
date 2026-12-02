@@ -1,7 +1,13 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
+import {
+  ALIAS_TAKEN_MESSAGE,
+  INVALID_ALIAS_API_MESSAGE,
+  INVALID_EXPIRES_AT_API_MESSAGE,
+} from './utils/apiErrorMessage';
+import { formatDate } from './utils/formatDate';
 import { INVALID_URL_MESSAGE } from './utils/validateUrl';
 
 const created = {
@@ -9,6 +15,7 @@ const created = {
   shortUrl: 'http://localhost:8080/aB3xY9z',
   originalUrl: 'https://example.com/',
   createdAt: '2026-12-01T10:00:00Z',
+  expiresAt: null,
 };
 
 function jsonResponse(body: unknown, status: number, contentType = 'application/json') {
@@ -16,6 +23,16 @@ function jsonResponse(body: unknown, status: number, contentType = 'application/
 }
 
 const linkName = (url: string) => `${url} (otwiera się w nowej karcie)`;
+
+function freezeDate() {
+  // Only Date is faked, so user-event and findBy timers keep working.
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date(2026, 11, 2, 12, 0));
+}
+
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 describe('App', () => {
   it('renders the main heading', () => {
@@ -99,24 +116,105 @@ describe('App', () => {
     );
   });
 
-  it('shows a Polish message when the alias is already taken (409)', async () => {
+  it('sends the expiration date as ISO-8601 UTC and shows it in the result', async () => {
+    freezeDate();
+    const user = userEvent.setup();
+    const local = '2027-01-01T10:00';
+    const expiresAt = new Date(local).toISOString();
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(jsonResponse({ ...created, expiresAt }, 201));
+    render(<App />);
+
+    await user.type(screen.getByLabelText('Adres URL'), 'https://example.com');
+    await user.type(screen.getByLabelText('Wygasa (opcjonalnie)'), local);
+    await user.click(screen.getByRole('button', { name: 'Skróć' }));
+
+    await screen.findByRole('link', { name: linkName(created.shortUrl) });
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/urls',
+      expect.objectContaining({ body: JSON.stringify({ url: 'https://example.com/', expiresAt }) }),
+    );
+    expect(screen.getByText(formatDate(expiresAt))).toBeInTheDocument();
+    expect(screen.queryByText('Nigdy')).not.toBeInTheDocument();
+  });
+
+  it('shows a 400 expiresAt error from the API next to the date field', async () => {
+    freezeDate();
     const user = userEvent.setup();
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(
       jsonResponse(
-        { title: 'Conflict', status: 409, detail: 'Alias is already taken' },
-        409,
+        {
+          title: 'Bad Request',
+          status: 400,
+          detail: 'The provided expiration date is invalid',
+          errors: [{ field: 'expiresAt', message: 'Expiration date must be in the future' }],
+        },
+        400,
         'application/problem+json',
       ),
     );
     render(<App />);
+    const dateInput = screen.getByLabelText('Wygasa (opcjonalnie)');
 
     await user.type(screen.getByLabelText('Adres URL'), 'https://example.com');
-    await user.type(screen.getByLabelText('Własny alias (opcjonalnie)'), 'zajety{Enter}');
+    await user.type(dateInput, '2027-01-01T10:00');
+    await user.click(screen.getByRole('button', { name: 'Skróć' }));
 
-    const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent('Ten alias jest już zajęty, wybierz inny.');
-    expect(alert).toHaveTextContent('Alias is already taken');
-    expect(screen.getByLabelText('Własny alias (opcjonalnie)')).toHaveValue('zajety');
+    await waitFor(() => expect(dateInput).toHaveAttribute('aria-invalid', 'true'));
+    expect(dateInput).toHaveAccessibleDescription(expect.stringContaining(INVALID_EXPIRES_AT_API_MESSAGE));
+    expect(dateInput).toHaveFocus();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('shows a taken alias (409) next to the alias field and refocuses it on a repeated error', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () =>
+      jsonResponse({ title: 'Conflict', status: 409, detail: 'Alias is already taken' }, 409, 'application/problem+json'),
+    );
+    render(<App />);
+    const alias = screen.getByLabelText('Własny alias (opcjonalnie)');
+    const submit = screen.getByRole('button', { name: 'Skróć' });
+
+    await user.type(screen.getByLabelText('Adres URL'), 'https://example.com');
+    await user.type(alias, 'zajety{Enter}');
+
+    await waitFor(() => expect(alias).toHaveAttribute('aria-invalid', 'true'));
+    expect(alias).toHaveAccessibleDescription(expect.stringContaining(ALIAS_TAKEN_MESSAGE));
+    expect(alias).toHaveFocus();
+    expect(alias).toHaveValue('zajety');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+    await user.click(submit);
+    await waitFor(() => expect(alias).toHaveFocus());
+    expect(alias).toHaveAttribute('aria-invalid', 'true');
+  });
+
+  it('shows an invalid alias (400 with alias errors) next to the alias field and clears it on edit', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      jsonResponse(
+        {
+          title: 'Bad Request',
+          status: 400,
+          detail: 'This alias is reserved',
+          errors: [{ field: 'alias', message: 'This alias is reserved' }],
+        },
+        400,
+        'application/problem+json',
+      ),
+    );
+    render(<App />);
+    const alias = screen.getByLabelText('Własny alias (opcjonalnie)');
+
+    await user.type(screen.getByLabelText('Adres URL'), 'https://example.com');
+    await user.type(alias, 'zastrzezony{Enter}');
+
+    await waitFor(() => expect(alias).toHaveAttribute('aria-invalid', 'true'));
+    expect(alias).toHaveAccessibleDescription(expect.stringContaining(INVALID_ALIAS_API_MESSAGE));
+    expect(alias).toHaveFocus();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+    await user.type(alias, 'x');
+    expect(alias).toHaveAttribute('aria-invalid', 'false');
   });
 
   it('shows the unavailable message on a network error and clears it on the next submit', async () => {

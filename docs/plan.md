@@ -298,8 +298,8 @@
 - **Kroki:** pole `expiresAt` (`@Future`) w request; `resolveForRedirect` sprawdza `expiresAt` względem `Clock` → `ShortUrlExpiredException` → `410` (bez inkrementacji licznika); `GET /api/urls/{code}` dalej `200` (luka #14); frontend: opcjonalne pole daty.
 - **Pliki:** DTO, `ShortUrlService`, `GlobalExceptionHandler`, `config/ClockConfig.java`, komponenty FE, testy.
 - **Definition of Done:**
-  - [ ] Wygasły link → `410`, licznik bez zmian
-  - [ ] Data w przeszłości przy tworzeniu → `400`
+  - [x] Wygasły link → `410`, licznik bez zmian
+  - [x] Data w przeszłości przy tworzeniu → `400`
 - **Testy:** jednostkowe z `Clock.fixed(...)`, integracyjne (410).
 - **Zależności:** T-17
 - **Do nauki:** wstrzykiwanie `java.time.Clock` dla testowalności czasu.

@@ -115,7 +115,7 @@ Request:
   "expiresAt": "2027-01-01T00:00:00Z"
 }
 ```
-Pola `alias` i `expiresAt` są opcjonalne. Pole `alias` jest obsługiwane (FR-4, T-18), pole `expiresAt` dochodzi w FR-5.
+Pola `alias` i `expiresAt` są opcjonalne (FR-4, FR-5). `expiresAt` to ISO-8601 ze strefą (`Z` albo offset, np. `+02:00`); musi być w przyszłości i nie później niż `9999-12-31T23:59:59Z`. Brak pola albo `null` oznacza link bez wygaśnięcia. Link jest wygasły od chwili `expiresAt` włącznie.
 
 Response `201 Created` z nagłówkiem `Location: /api/urls/{code}`:
 ```json
@@ -123,7 +123,8 @@ Response `201 Created` z nagłówkiem `Location: /api/urls/{code}`:
   "code": "aB3xY9k",
   "shortUrl": "http://localhost:8080/aB3xY9k",
   "originalUrl": "https://example.com/bardzo/dlugi/adres?param=1",
-  "createdAt": "2026-11-30T12:00:00Z"
+  "createdAt": "2026-11-30T12:00:00Z",
+  "expiresAt": null
 }
 ```
 
@@ -132,7 +133,7 @@ Response `201 Created` z nagłówkiem `Location: /api/urls/{code}`:
 - `404 Not Found` (ProblemDetail), gdy kod nie istnieje
 - `HEAD /{code}` zwraca to samo, ale nie zwiększa licznika (R-6)
 - Kod w ścieżce musi pasować do `[a-zA-Z0-9_-]{3,30}`, więc np. `/favicon.ico` nie jest traktowane jako kod
-- `410 Gone`, gdy link wygasł (po MVP)
+- `410 Gone` (ProblemDetail `Short URL has expired`), gdy link wygasł; licznik się nie zmienia, `HEAD` też zwraca `410`
 
 ### `GET /api/urls/{code}` — szczegóły linku
 
@@ -148,6 +149,7 @@ Response `200 OK`:
 }
 ```
 - `404 Not Found`, gdy kod nie istnieje.
+- Dla wygasłego linku nadal `200` (statystyki pozostają dostępne).
 
 ### `GET /actuator/health` — stan aplikacji
 - `200 OK` z `{"status":"UP"}` (bez szczegółów). Inne endpointy Actuatora nie są wystawione.
@@ -162,7 +164,8 @@ Response `200 OK`:
 | `400` | niepoprawny alias (walidacja pola `alias`) | `The provided alias is invalid` + lista `errors` |
 | `400` | alias zarezerwowany (FR-4) | `This alias is reserved` + `errors: [{"field":"alias", ...}]` |
 | `409` | alias zajęty (FR-4) | `Alias is already taken` |
-| `400` | zły lub pusty JSON | `Malformed request body` |
+| `400` | `expiresAt` w przeszłości / równe „teraz” albo po `9999-12-31T23:59:59Z` (FR-5) | `The provided expiration date is invalid` + `errors: [{"field":"expiresAt", ...}]` |
+| `400` | zły lub pusty JSON, także `expiresAt` bez strefy lub w złym formacie | `Malformed request body` |
 | `503` | 5 kolizji kodu z rzędu (R-4) | `Could not generate a unique code, please try again` |
 | `500` | nieoczekiwany błąd | `An unexpected error occurred` |
 

@@ -213,9 +213,9 @@
   4. Stan w `App.tsx` (`useState`: `result`, `error`, `loading`).
 - **Pliki:** `src/utils/validateUrl.ts`, `src/components/ShortenForm.tsx`, `src/components/ErrorMessage.tsx`, `src/App.tsx`, testy.
 - **Definition of Done:**
-  - [ ] Enter wysyła formularz; pusty/niepoprawny URL nie wysyła żądania i pokazuje komunikat
-  - [ ] Podczas ładowania przycisk jest zablokowany
-  - [ ] Błąd z API (`detail`) wyświetla się czytelnie
+  - [x] Enter wysyła formularz; pusty/niepoprawny URL nie wysyła żądania i pokazuje komunikat
+  - [x] Podczas ładowania przycisk jest zablokowany
+  - [x] Błąd z API (`detail`) wyświetla się czytelnie
 - **Testy:** RTL – walidacja klienta, wysłanie (mock API), stan ładowania, błąd API; jednostkowe `validateUrl`.
 - **Zależności:** T-12
 - **Do nauki:** formularze kontrolowane w React; zapytania RTL po roli i etykiecie (`getByRole`, `getByLabelText`).

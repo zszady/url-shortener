@@ -30,19 +30,30 @@ export const UNEXPECTED_RESPONSE_MESSAGE = 'Nieoczekiwana odpowiedź serwera, sp
 
 const UNAVAILABLE_STATUSES = [0, 502, 503, 504];
 
+/** `problem`: built from the server's ProblemDetail; `client`: generic message created by this client. */
+export type ApiErrorSource = 'problem' | 'client';
+
 export class ApiError extends Error {
   readonly status: number;
   readonly title: string;
   readonly detail: string;
   readonly errors: FieldError[];
+  readonly source: ApiErrorSource;
 
-  constructor(status: number, title: string, detail: string, errors: FieldError[] = []) {
+  constructor(
+    status: number,
+    title: string,
+    detail: string,
+    errors: FieldError[],
+    source: ApiErrorSource,
+  ) {
     super(detail);
     this.name = 'ApiError';
     this.status = status;
     this.title = title;
     this.detail = detail;
     this.errors = errors;
+    this.source = source;
   }
 }
 
@@ -103,19 +114,19 @@ function toApiError(status: number, body: unknown): ApiError {
     // Not a ProblemDetail, e.g. HTML from the Vite proxy when the backend is down.
     return UNAVAILABLE_STATUSES.includes(status)
       ? unavailableError(status)
-      : new ApiError(status, '', SERVER_ERROR_MESSAGE);
+      : new ApiError(status, '', SERVER_ERROR_MESSAGE, [], 'client');
   }
   const title = typeof body.title === 'string' ? body.title : '';
   const errors = Array.isArray(body.errors) ? body.errors.filter(isFieldError) : [];
-  return new ApiError(status, title, body.detail, errors);
+  return new ApiError(status, title, body.detail, errors, 'problem');
 }
 
 function unavailableError(status: number): ApiError {
-  return new ApiError(status, 'Service Unavailable', SERVER_UNAVAILABLE_MESSAGE);
+  return new ApiError(status, 'Service Unavailable', SERVER_UNAVAILABLE_MESSAGE, [], 'client');
 }
 
 function unexpectedResponseError(status: number): ApiError {
-  return new ApiError(status, 'Unexpected Response', UNEXPECTED_RESPONSE_MESSAGE);
+  return new ApiError(status, 'Unexpected Response', UNEXPECTED_RESPONSE_MESSAGE, [], 'client');
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

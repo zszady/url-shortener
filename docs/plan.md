@@ -228,9 +228,9 @@
   3. Responsywny CSS (jedna kolumna, `max-width`, kontrast).
 - **Pliki:** `src/components/ShortUrlResult.tsx`, (`src/hooks/useCopyToClipboard.ts`), `src/index.css`, testy.
 - **Definition of Done:**
-  - [ ] Pełny przepływ działa ręcznie: wklej → skróć → kopiuj → otwórz link → odśwież statystyki (licznik +1)
-  - [ ] Układ poprawny na szerokości telefonu (DevTools) i desktopie
-  - [ ] Całość obsługiwana samą klawiaturą (Tab, Enter, Spacja)
+  - [x] Pełny przepływ działa ręcznie: wklej → skróć → kopiuj → otwórz link → odśwież statystyki (licznik +1)
+  - [x] Układ poprawny na szerokości telefonu (DevTools) i desktopie
+  - [x] Całość obsługiwana samą klawiaturą (Tab, Enter, Spacja)
 - **Testy:** RTL – wyświetlenie wyniku, „Kopiuj” → „Skopiowano!” (mock `navigator.clipboard`), odświeżenie statystyk.
 - **Zależności:** T-13
 - **Do nauki:** Clipboard API i bezpieczny kontekst; `aria-live`.

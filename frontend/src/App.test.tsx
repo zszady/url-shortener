@@ -15,6 +15,8 @@ function jsonResponse(body: unknown, status: number, contentType = 'application/
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': contentType } });
 }
 
+const linkName = (url: string) => `${url} (otwiera się w nowej karcie)`;
+
 describe('App', () => {
   it('renders the main heading', () => {
     render(<App />);
@@ -29,7 +31,7 @@ describe('App', () => {
 
     await user.type(screen.getByLabelText('Adres URL'), 'https://example.com{Enter}');
 
-    expect(await screen.findByRole('link', { name: created.shortUrl })).toHaveAttribute('href', created.shortUrl);
+    expect(await screen.findByRole('link', { name: linkName(created.shortUrl) })).toHaveAttribute('href', created.shortUrl);
     expect(fetchMock).toHaveBeenCalledWith(
       '/api/urls',
       expect.objectContaining({ method: 'POST', body: JSON.stringify({ url: 'https://example.com/' }) }),
@@ -94,8 +96,130 @@ describe('App', () => {
 
     await user.click(screen.getByRole('button', { name: 'Skróć' }));
 
-    expect(await screen.findByRole('link', { name: created.shortUrl })).toBeInTheDocument();
+    expect(await screen.findByRole('link', { name: linkName(created.shortUrl) })).toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('refreshes stats with getShortUrl', async () => {
+    const user = userEvent.setup();
+    const fetchMock = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(jsonResponse(created, 201))
+      .mockResolvedValueOnce(jsonResponse({ ...created, clickCount: 3, expiresAt: null }, 200));
+    render(<App />);
+
+    await user.type(screen.getByLabelText('Adres URL'), 'https://example.com{Enter}');
+    await user.click(await screen.findByRole('button', { name: 'Odśwież statystyki' }));
+
+    expect(await screen.findByText('3')).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenLastCalledWith(`/api/urls/${created.code}`, expect.anything());
+  });
+
+  it('shows a refresh error without hiding the result', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(jsonResponse(created, 201))
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    render(<App />);
+
+    await user.type(screen.getByLabelText('Adres URL'), 'https://example.com{Enter}');
+    await user.click(await screen.findByRole('button', { name: 'Odśwież statystyki' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Serwer jest niedostępny, spróbuj ponownie');
+    expect(screen.getByRole('link', { name: linkName(created.shortUrl) })).toBeInTheDocument();
+  });
+
+  it('ignores a stale refresh response after a new link was created', async () => {
+    const user = userEvent.setup();
+    const second = { ...created, code: 'zzz9999', shortUrl: 'http://localhost:8080/zzz9999' };
+    let resolveRefresh!: (r: Response) => void;
+    vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(jsonResponse(created, 201))
+      .mockReturnValueOnce(new Promise((r) => { resolveRefresh = r; }))
+      .mockResolvedValueOnce(jsonResponse(second, 201));
+    render(<App />);
+
+    const input = screen.getByLabelText('Adres URL');
+    await user.type(input, 'https://example.com{Enter}');
+    await user.click(await screen.findByRole('button', { name: 'Odśwież statystyki' }));
+    await user.click(screen.getByRole('button', { name: 'Skróć' }));
+    expect(await screen.findByRole('link', { name: linkName(second.shortUrl) })).toBeInTheDocument();
+
+    resolveRefresh(jsonResponse({ ...created, clickCount: 5, expiresAt: null }, 200));
+
+    expect(await screen.findByRole('button', { name: 'Odśwież statystyki' })).toBeEnabled();
+    expect(screen.getByRole('link', { name: linkName(second.shortUrl) })).toBeInTheDocument();
+    expect(screen.queryByText('5')).not.toBeInTheDocument();
+  });
+
+  it('blocks refreshing while a new submit is pending and shows the new result', async () => {
+    const user = userEvent.setup();
+    const second = { ...created, code: 'zzz9999', shortUrl: 'http://localhost:8080/zzz9999' };
+    let resolvePost!: (r: Response) => void;
+    const fetchMock = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(jsonResponse(created, 201))
+      .mockReturnValueOnce(new Promise((r) => { resolvePost = r; }));
+    render(<App />);
+
+    await user.type(screen.getByLabelText('Adres URL'), 'https://example.com{Enter}');
+    await screen.findByRole('link', { name: linkName(created.shortUrl) });
+    await user.click(screen.getByRole('button', { name: 'Skróć' }));
+
+    const refresh = screen.getByRole('button', { name: 'Odśwież statystyki' });
+    expect(refresh).toBeDisabled();
+    await user.click(refresh);
+    resolvePost(jsonResponse(second, 201));
+
+    expect(await screen.findByRole('link', { name: linkName(second.shortUrl) })).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('removes the previous result when a new submit fails', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(jsonResponse(created, 201))
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    render(<App />);
+
+    await user.type(screen.getByLabelText('Adres URL'), 'https://example.com{Enter}');
+    await screen.findByRole('link', { name: linkName(created.shortUrl) });
+    await user.click(screen.getByRole('button', { name: 'Skróć' }));
+
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: linkName(created.shortUrl) })).not.toBeInTheDocument();
+  });
+
+  it('moves focus to the result heading after shortening', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(jsonResponse(created, 201));
+    render(<App />);
+
+    await user.type(screen.getByLabelText('Adres URL'), 'https://example.com{Enter}');
+
+    expect(await screen.findByRole('heading', { name: 'Twój krótki link' })).toHaveFocus();
+  });
+
+  it('does not show an error from a stale refresh under the new result', async () => {
+    const user = userEvent.setup();
+    const second = { ...created, code: 'zzz9999', shortUrl: 'http://localhost:8080/zzz9999' };
+    let rejectRefresh!: (e: Error) => void;
+    let resolvePost!: (r: Response) => void;
+    vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(jsonResponse(created, 201))
+      .mockReturnValueOnce(new Promise((_, reject) => { rejectRefresh = reject; }))
+      .mockReturnValueOnce(new Promise((r) => { resolvePost = r; }));
+    render(<App />);
+
+    await user.type(screen.getByLabelText('Adres URL'), 'https://example.com{Enter}');
+    await user.click(await screen.findByRole('button', { name: 'Odśwież statystyki' }));
+    await user.click(screen.getByRole('button', { name: 'Skróć' }));
+    rejectRefresh(new TypeError('Failed to fetch'));
+    resolvePost(jsonResponse(second, 201));
+
+    expect(await screen.findByRole('link', { name: linkName(second.shortUrl) })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Odśwież statystyki' })).toBeEnabled();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 });

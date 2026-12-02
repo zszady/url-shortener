@@ -1,24 +1,60 @@
-import { useState } from 'react';
-import { createShortUrl, type ShortUrlResponse } from './api/shortUrlApi';
+import { useRef, useState } from 'react';
+import { createShortUrl, getShortUrl, type ShortUrlDetails, type ShortUrlResponse } from './api/shortUrlApi';
 import { ErrorMessage } from './components/ErrorMessage';
 import { ShortenForm } from './components/ShortenForm';
+import { ShortUrlResult } from './components/ShortUrlResult';
 import { toDisplayError, type DisplayError } from './utils/apiErrorMessage';
 
 export function App() {
-  const [result, setResult] = useState<ShortUrlResponse | null>(null);
+  const [result, setResult] = useState<ShortUrlResponse | ShortUrlDetails | null>(null);
   const [error, setError] = useState<DisplayError | null>(null);
   const [loading, setLoading] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const [refreshError, setRefreshError] = useState<DisplayError | null>(null);
+  // Code currently on screen; async refresh callbacks compare against it to drop stale responses.
+  const currentCodeRef = useRef<string | null>(null);
 
   async function handleSubmit(url: string) {
+    // Invalidate in-flight refreshes as soon as a new submit starts, not only when it succeeds.
+    currentCodeRef.current = null;
     setLoading(true);
     setError(null);
+    setRefreshing(false);
+    setRefreshError(null);
     try {
-      setResult(await createShortUrl(url));
+      const created = await createShortUrl(url);
+      currentCodeRef.current = created.code;
+      setResult(created);
     } catch (e) {
+      currentCodeRef.current = null;
       setResult(null);
       setError(toDisplayError(e));
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function handleRefresh() {
+    if (!result || refreshing || loading) {
+      return;
+    }
+    const { code } = result;
+    const isCurrent = () => currentCodeRef.current === code;
+    setRefreshing(true);
+    setRefreshError(null);
+    try {
+      const details = await getShortUrl(code);
+      if (isCurrent()) {
+        setResult(details);
+      }
+    } catch (e) {
+      if (isCurrent()) {
+        setRefreshError(toDisplayError(e));
+      }
+    } finally {
+      if (isCurrent()) {
+        setRefreshing(false);
+      }
     }
   }
 
@@ -27,14 +63,15 @@ export function App() {
       <h1>URL Shortener</h1>
       <ShortenForm loading={loading} onSubmit={handleSubmit} />
       {error && <ErrorMessage message={error.message} detail={error.detail} />}
-      {/* Minimal result until ShortUrlResult (T-14) replaces it. */}
       {result && (
-        <section className="result" aria-labelledby="result-heading">
-          <h2 id="result-heading">Twój krótki link</h2>
-          <a href={result.shortUrl} target="_blank" rel="noopener noreferrer">
-            {result.shortUrl}
-          </a>
-        </section>
+        <ShortUrlResult
+          key={result.code}
+          result={result}
+          refreshing={refreshing}
+          refreshDisabled={loading}
+          refreshError={refreshError}
+          onRefresh={() => void handleRefresh()}
+        />
       )}
     </main>
   );

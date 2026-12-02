@@ -290,6 +290,7 @@ npm run dev
 | `DB_USER`          | `postgres`                                     | Użytkownik bazy           |
 | `DB_PASSWORD`      | `postgres`                                     | Hasło (tylko lokalnie!)   |
 | `APP_BASE_URL`     | `http://localhost:8080`                        | Prefiks krótkich linków   |
+| `SPRING_PROFILES_ACTIVE` | (brak)                                      | `prod` włącza logi JSON (format logstash); bez profilu logi są czytelne |
 
 ## 11. Testy
 

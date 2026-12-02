@@ -259,9 +259,9 @@
   3. Sprawdzić, że Actuator wystawia tylko `health`.
 - **Pliki:** `backend/src/main/resources/application.yml` (+ ew. `application-local.yml`), `GlobalExceptionHandler`, `ShortUrlService`.
 - **Definition of Done:**
-  - [ ] Log JSON zawiera poziom, czas, logger, komunikat i kod linku
-  - [ ] Żaden log nie zawiera pełnego URL-a z query string ani stack trace’a w odpowiedzi HTTP
-  - [ ] `/actuator/env`, `/actuator/beans` → `404`
+  - [x] Log JSON zawiera poziom, czas, logger, komunikat i kod linku
+  - [x] Żaden log nie zawiera pełnego URL-a z query string ani stack trace’a w odpowiedzi HTTP
+  - [x] `/actuator/env`, `/actuator/beans` → `404`
 - **Testy:** test `@WebMvcTest`/integracyjny – endpointy Actuatora poza `health` niedostępne; opcjonalnie `OutputCaptureExtension` dla logu tworzenia.
 - **Zależności:** T-11
 

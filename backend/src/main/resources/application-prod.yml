@@ -1,0 +1,6 @@
+# Production profile: one JSON object per log line (Logstash format) for log aggregation.
+# Activate with SPRING_PROFILES_ACTIVE=prod. Without it the console keeps the readable default format.
+logging:
+  structured:
+    format:
+      console: logstash

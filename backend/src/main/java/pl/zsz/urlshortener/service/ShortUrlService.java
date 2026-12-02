@@ -53,7 +53,9 @@ public class ShortUrlService {
 			}
 			try {
 				ShortUrl saved = repository.saveAndFlush(ShortUrl.create(code, url, clock));
-				log.info("Short URL created: code={}, targetHost={}", code, targetHost);
+				// Key-value pairs become separate JSON fields in structured logs; the message keeps them readable locally.
+				log.atInfo().addKeyValue("code", code).addKeyValue("targetHost", targetHost)
+						.log("Short URL created: code={}, targetHost={}", code, targetHost);
 				return ShortUrlResponse.from(saved, properties.baseUrl());
 			} catch (DataIntegrityViolationException e) {
 				// Another request inserted the same code between existsByCode and the INSERT.

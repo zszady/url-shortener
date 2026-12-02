@@ -100,6 +100,9 @@ Pierwsza wersja aplikacji **musi** pozwalać na:
 
 ### FR-6: Lista ostatnich linków *(opcjonalnie, po MVP)*
 - Frontend pamięta linki utworzone w tej przeglądarce (localStorage) i wyświetla je jako listę.
+- Najwyżej 20 linków, najnowszy na górze, bez duplikatów (ponowne utworzenie przenosi wpis na górę).
+- Dane są tylko w tej przeglądarce (klucz `urlShortener.recentLinks.v1`); uszkodzone dane są pomijane, a lista synchronizuje się między kartami.
+- Każdy wpis można skopiować; „Wyczyść” usuwa listę po potwierdzeniu.
 
 ## 5. API
 

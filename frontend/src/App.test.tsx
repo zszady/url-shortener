@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
@@ -7,6 +7,7 @@ import {
   INVALID_ALIAS_API_MESSAGE,
   INVALID_EXPIRES_AT_API_MESSAGE,
 } from './utils/apiErrorMessage';
+import { RECENT_LINKS_KEY } from './hooks/useRecentLinks';
 import { formatDate } from './utils/formatDate';
 import { INVALID_URL_MESSAGE } from './utils/validateUrl';
 
@@ -23,6 +24,21 @@ function jsonResponse(body: unknown, status: number, contentType = 'application/
 }
 
 const linkName = (url: string) => `${url} (otwiera się w nowej karcie)`;
+
+// The short link also shows up in "Ostatnie linki", so result queries are scoped to the result card.
+const resultRegion = () => screen.queryByRole('region', { name: 'Twój krótki link' });
+const queryResultLink = (url: string) => {
+  const region = resultRegion();
+  return region ? within(region).queryByRole('link', { name: linkName(url) }) : null;
+};
+const getResultLink = (url: string) => {
+  const link = queryResultLink(url);
+  if (!link) {
+    throw new Error(`Result link ${url} not found`);
+  }
+  return link;
+};
+const findResultLink = (url: string) => waitFor(() => getResultLink(url));
 
 function freezeDate() {
   // Only Date is faked, so user-event and findBy timers keep working.
@@ -48,7 +64,7 @@ describe('App', () => {
 
     await user.type(screen.getByLabelText('Adres URL'), 'https://example.com{Enter}');
 
-    expect(await screen.findByRole('link', { name: linkName(created.shortUrl) })).toHaveAttribute('href', created.shortUrl);
+    expect(await findResultLink(created.shortUrl)).toHaveAttribute('href', created.shortUrl);
     expect(fetchMock).toHaveBeenCalledWith(
       '/api/urls',
       expect.objectContaining({ method: 'POST', body: JSON.stringify({ url: 'https://example.com/' }) }),
@@ -109,7 +125,7 @@ describe('App', () => {
     await user.type(screen.getByLabelText('Adres URL'), 'https://example.com');
     await user.type(screen.getByLabelText('Własny alias (opcjonalnie)'), 'moj-link{Enter}');
 
-    expect(await screen.findByRole('link', { name: linkName(withAlias.shortUrl) })).toBeInTheDocument();
+    expect(await findResultLink(withAlias.shortUrl)).toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledWith(
       '/api/urls',
       expect.objectContaining({ body: JSON.stringify({ url: 'https://example.com/', alias: 'moj-link' }) }),
@@ -128,7 +144,7 @@ describe('App', () => {
     await user.type(screen.getByLabelText('Wygasa (opcjonalnie)'), local);
     await user.click(screen.getByRole('button', { name: 'Skróć' }));
 
-    await screen.findByRole('link', { name: linkName(created.shortUrl) });
+    await findResultLink(created.shortUrl);
     expect(fetchMock).toHaveBeenCalledWith(
       '/api/urls',
       expect.objectContaining({ body: JSON.stringify({ url: 'https://example.com/', expiresAt }) }),
@@ -230,7 +246,7 @@ describe('App', () => {
 
     await user.click(screen.getByRole('button', { name: 'Skróć' }));
 
-    expect(await screen.findByRole('link', { name: linkName(created.shortUrl) })).toBeInTheDocument();
+    expect(await findResultLink(created.shortUrl)).toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
@@ -261,7 +277,7 @@ describe('App', () => {
     await user.click(await screen.findByRole('button', { name: 'Odśwież statystyki' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Serwer jest niedostępny, spróbuj ponownie');
-    expect(screen.getByRole('link', { name: linkName(created.shortUrl) })).toBeInTheDocument();
+    expect(getResultLink(created.shortUrl)).toBeInTheDocument();
   });
 
   it('ignores a stale refresh response after a new link was created', async () => {
@@ -278,12 +294,12 @@ describe('App', () => {
     await user.type(input, 'https://example.com{Enter}');
     await user.click(await screen.findByRole('button', { name: 'Odśwież statystyki' }));
     await user.click(screen.getByRole('button', { name: 'Skróć' }));
-    expect(await screen.findByRole('link', { name: linkName(second.shortUrl) })).toBeInTheDocument();
+    expect(await findResultLink(second.shortUrl)).toBeInTheDocument();
 
     resolveRefresh(jsonResponse({ ...created, clickCount: 5, expiresAt: null }, 200));
 
     expect(await screen.findByRole('button', { name: 'Odśwież statystyki' })).toBeEnabled();
-    expect(screen.getByRole('link', { name: linkName(second.shortUrl) })).toBeInTheDocument();
+    expect(getResultLink(second.shortUrl)).toBeInTheDocument();
     expect(screen.queryByText('5')).not.toBeInTheDocument();
   });
 
@@ -298,7 +314,7 @@ describe('App', () => {
     render(<App />);
 
     await user.type(screen.getByLabelText('Adres URL'), 'https://example.com{Enter}');
-    await screen.findByRole('link', { name: linkName(created.shortUrl) });
+    await findResultLink(created.shortUrl);
     await user.click(screen.getByRole('button', { name: 'Skróć' }));
 
     const refresh = screen.getByRole('button', { name: 'Odśwież statystyki' });
@@ -306,7 +322,7 @@ describe('App', () => {
     await user.click(refresh);
     resolvePost(jsonResponse(second, 201));
 
-    expect(await screen.findByRole('link', { name: linkName(second.shortUrl) })).toBeInTheDocument();
+    expect(await findResultLink(second.shortUrl)).toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
@@ -318,11 +334,11 @@ describe('App', () => {
     render(<App />);
 
     await user.type(screen.getByLabelText('Adres URL'), 'https://example.com{Enter}');
-    await screen.findByRole('link', { name: linkName(created.shortUrl) });
+    await findResultLink(created.shortUrl);
     await user.click(screen.getByRole('button', { name: 'Skróć' }));
 
     expect(await screen.findByRole('alert')).toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: linkName(created.shortUrl) })).not.toBeInTheDocument();
+    expect(queryResultLink(created.shortUrl)).not.toBeInTheDocument();
   });
 
   it('moves focus to the result heading after shortening', async () => {
@@ -352,8 +368,38 @@ describe('App', () => {
     rejectRefresh(new TypeError('Failed to fetch'));
     resolvePost(jsonResponse(second, 201));
 
-    expect(await screen.findByRole('link', { name: linkName(second.shortUrl) })).toBeInTheDocument();
+    expect(await findResultLink(second.shortUrl)).toBeInTheDocument();
     expect(await screen.findByRole('button', { name: 'Odśwież statystyki' })).toBeEnabled();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+});
+
+describe('App recent links', () => {
+  const recentLink = (url: string) =>
+    within(screen.getByRole('region', { name: 'Ostatnie linki' })).queryByRole('link', { name: linkName(url) });
+
+  it('adds a created link to the list and keeps it after remount', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(jsonResponse(created, 201));
+    const { unmount } = render(<App />);
+
+    await user.type(screen.getByLabelText('Adres URL'), 'https://example.com{Enter}');
+    await findResultLink(created.shortUrl);
+    expect(recentLink(created.shortUrl)).toBeInTheDocument();
+
+    unmount();
+    render(<App />);
+
+    expect(recentLink(created.shortUrl)).toBeInTheDocument();
+    expect(queryResultLink(created.shortUrl)).not.toBeInTheDocument();
+  });
+
+  it('renders the app when stored data is corrupted', () => {
+    localStorage.setItem(RECENT_LINKS_KEY, '{broken json');
+
+    render(<App />);
+
+    expect(screen.getByRole('heading', { level: 1, name: 'URL Shortener' })).toBeInTheDocument();
+    expect(screen.getByText('Nie masz jeszcze żadnych linków w tej przeglądarce.')).toBeInTheDocument();
   });
 });

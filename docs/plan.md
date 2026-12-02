@@ -325,6 +325,24 @@
 - **Zależności:** T-17
 - **Do nauki:** algorytm token bucket; dlaczego nie ufać ślepo `X-Forwarded-For`.
 
+#### T-22: Odświeżenie UI
+- **Branch:** `feat/ui-refresh`
+- **Kroki:**
+  1. System design tokens w `:root` (kolory, odstępy, promienie, cienie, typografia z `clamp()`), bez „magicznych” wartości w regułach.
+  2. Układ „karta na środku ekranu”: nagłówek z tytułem i podtytułem, formularz (pole + przycisk w linii na desktopie), wynik jako osobna karta, statystyki jako siatka, alert błędu z ikoną/akcentem i tekstem.
+  3. Stany hover/active/disabled/loading, tryb ciemny (`prefers-color-scheme: dark`), przejścia wyłączane przy `prefers-reduced-motion: reduce`.
+- **Pliki:** `src/index.css`, minimalnie markup w `src/App.tsx`.
+- **Definition of Done:**
+  - [x] `npm run lint`, `npm test`, `npm run build` zielone, bez nowych zależności npm
+  - [x] Kontrast tekstu ≥ 4.5:1 w jasnym i ciemnym motywie (policzony wzorem WCAG)
+  - [x] Teksty, role ARIA i etykiety bez zmian (testy przechodzą bez modyfikacji)
+  - [x] Brak poziomego scrolla przy 360 px, długie URL-e się łamią
+  - [x] Widoczny focus na każdym elemencie, całość obsługiwana klawiaturą
+  - [x] Lighthouse Accessibility = 100 w obu motywach
+- **Testy:** istniejące testy RTL (zachowanie się nie zmienia); weryfikacja wizualna ręczna.
+- **Zależności:** T-14
+- **Do nauki:** design tokens i CSS custom properties; `prefers-color-scheme` / `prefers-reduced-motion`; kontrast WCAG.
+
 ---
 
 ## 3. Kolejność i zależności

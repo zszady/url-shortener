@@ -9,6 +9,7 @@ const created = {
   shortUrl: 'http://localhost:8080/aB3xY9z',
   originalUrl: 'https://example.com/very/long/path',
   createdAt: '2026-12-01T10:00:00Z',
+  expiresAt: null,
 };
 
 function renderResult(overrides: Partial<Parameters<typeof ShortUrlResult>[0]> = {}) {

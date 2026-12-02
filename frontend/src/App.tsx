@@ -64,14 +64,22 @@ export function App() {
     }
   }
 
+  // Errors bound to a form field are shown next to that field instead of the global alert.
+  const fieldError = error?.field ? error : null;
+
   return (
     <main className="container">
       <header className="page-header">
         <h1>URL Shortener</h1>
         <p className="page-header__subtitle">Wklej długi adres, a dostaniesz krótki link do udostępnienia.</p>
       </header>
-      <ShortenForm loading={loading} onSubmit={handleSubmit} />
-      {error && <ErrorMessage message={error.message} detail={error.detail} />}
+      <ShortenForm
+        loading={loading}
+        onSubmit={handleSubmit}
+        serverError={fieldError}
+        onFieldChange={(field) => setError((current) => (current?.field === field ? null : current))}
+      />
+      {error && !fieldError && <ErrorMessage message={error.message} detail={error.detail} />}
       {result && (
         <ShortUrlResult
           key={result.code}

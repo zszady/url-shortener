@@ -2,6 +2,8 @@ export type CreateShortUrlRequest = {
   url: string;
   /** Omitted (not an empty string) when the backend should generate the code. */
   alias?: string;
+  /** ISO-8601 with a zone; omitted (not an empty string) when the link should never expire. */
+  expiresAt?: string;
 };
 
 export type ShortUrlResponse = {
@@ -9,11 +11,11 @@ export type ShortUrlResponse = {
   shortUrl: string;
   originalUrl: string;
   createdAt: string;
+  expiresAt: string | null;
 };
 
 export type ShortUrlDetails = ShortUrlResponse & {
   clickCount: number;
-  expiresAt: string | null;
 };
 
 export type FieldError = {
@@ -65,8 +67,14 @@ export class ApiError extends Error {
 
 const BASE_PATH = '/api/urls';
 
-export async function createShortUrl({ url, alias }: CreateShortUrlRequest): Promise<ShortUrlResponse> {
-  const payload: CreateShortUrlRequest = alias ? { url, alias } : { url };
+export async function createShortUrl({ url, alias, expiresAt }: CreateShortUrlRequest): Promise<ShortUrlResponse> {
+  const payload: CreateShortUrlRequest = { url };
+  if (alias) {
+    payload.alias = alias;
+  }
+  if (expiresAt) {
+    payload.expiresAt = expiresAt;
+  }
   const { status, body } = await request(BASE_PATH, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
@@ -150,18 +158,11 @@ function isShortUrlResponse(value: unknown): value is ShortUrlResponse {
     typeof value.code === 'string' &&
     typeof value.shortUrl === 'string' &&
     typeof value.originalUrl === 'string' &&
-    typeof value.createdAt === 'string'
+    typeof value.createdAt === 'string' &&
+    (value.expiresAt === null || typeof value.expiresAt === 'string')
   );
 }
 
 function isShortUrlDetails(value: unknown): value is ShortUrlDetails {
-  if (!isRecord(value)) {
-    return false;
-  }
-  const { clickCount, expiresAt } = value;
-  return (
-    isShortUrlResponse(value) &&
-    typeof clickCount === 'number' &&
-    (expiresAt === null || typeof expiresAt === 'string')
-  );
+  return isRecord(value) && typeof value.clickCount === 'number' && isShortUrlResponse(value);
 }

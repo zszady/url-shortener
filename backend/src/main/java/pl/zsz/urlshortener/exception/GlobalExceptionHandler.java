@@ -30,6 +30,8 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
 	@ExceptionHandler(InvalidUrlException.class)
 	ProblemDetail handleInvalidUrl(InvalidUrlException e) {
+		// Messages of InvalidUrlException are fixed texts and never contain the submitted URL.
+		log.warn("Rejected URL by policy: {}", e.getMessage());
 		return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, e.getMessage());
 	}
 
@@ -53,6 +55,11 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 				.sorted(Comparator.comparing((Map<String, String> error) -> error.get("field"))
 						.thenComparing(error -> error.get("message")))
 				.toList();
+		// Field names and constraint codes only: rejected values and messages could echo the submitted URL.
+		log.warn("Request validation failed: {}", ex.getBindingResult().getFieldErrors().stream()
+				.map(error -> error.getField() + ":" + error.getCode())
+				.sorted()
+				.toList());
 		// One field can fail several constraints in random order, so detail is fixed and the specifics go to "errors".
 		ProblemDetail body = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "The provided URL is invalid");
 		body.setProperty("errors", errors);
@@ -62,6 +69,8 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 	@Override
 	protected ResponseEntity<Object> handleHttpMessageNotReadable(HttpMessageNotReadableException ex,
 			HttpHeaders headers, HttpStatusCode status, WebRequest request) {
+		// The parser message may quote fragments of the body, so it is not logged.
+		log.warn("Malformed request body");
 		ProblemDetail body = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "Malformed request body");
 		return handleExceptionInternal(ex, body, headers, HttpStatus.BAD_REQUEST, request);
 	}

@@ -91,7 +91,8 @@ Pierwsza wersja aplikacji **musi** pozwalać na:
 - Użytkownik może podać własny kod, np. `moj-link`.
 - Alias ma 3–30 znaków `[a-zA-Z0-9-_]`.
 - Zajęty alias zwraca `409 Conflict`.
-- Zarezerwowane słowa (`api`, `admin`, `actuator`, `assets`) są niedozwolone.
+- Zarezerwowane słowa są niedozwolone (porównanie bez względu na wielkość liter): `api`, `admin`, `actuator`, `assets`, `error`, `health`, `static`, `index`, `favicon`, `robots`. Lista jest w `app.alias.reserved` w `application.yml`. `error` blokuje kolizję ze ścieżką błędów Spring Boot (`/error`).
+- Alias rozróżnia wielkość liter (`MyLink` ≠ `mylink`). Pusty alias oznacza losowy kod.
 
 ### FR-5: Wygasanie linków *(opcjonalnie, po MVP)*
 - Użytkownik może ustawić datę wygaśnięcia linku.
@@ -114,7 +115,7 @@ Request:
   "expiresAt": "2027-01-01T00:00:00Z"
 }
 ```
-Pola `alias` i `expiresAt` są opcjonalne i dochodzą po MVP. W obecnej wersji backend czyta tylko pole `url`.
+Pola `alias` i `expiresAt` są opcjonalne. Pole `alias` jest obsługiwane (FR-4, T-18), pole `expiresAt` dochodzi w FR-5.
 
 Response `201 Created` z nagłówkiem `Location: /api/urls/{code}`:
 ```json
@@ -158,6 +159,9 @@ Response `200 OK`:
 | `201` | link utworzony | — |
 | `400` | niepoprawny URL (walidacja pola `url`) | `The provided URL is invalid` + lista `errors` |
 | `400` | URL wskazuje na sam skracacz (NFR-3) | `The URL must not point to this service` |
+| `400` | niepoprawny alias (walidacja pola `alias`) | `The provided alias is invalid` + lista `errors` |
+| `400` | alias zarezerwowany (FR-4) | `This alias is reserved` + `errors: [{"field":"alias", ...}]` |
+| `409` | alias zajęty (FR-4) | `Alias is already taken` |
 | `400` | zły lub pusty JSON | `Malformed request body` |
 | `503` | 5 kolizji kodu z rzędu (R-4) | `Could not generate a unique code, please try again` |
 | `500` | nieoczekiwany błąd | `An unexpected error occurred` |

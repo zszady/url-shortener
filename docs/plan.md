@@ -285,11 +285,11 @@
 
 #### T-18: Własny alias (FR-4)
 - **Branch:** `feat/custom-alias`
-- **Kroki:** pole `alias` w `CreateShortUrlRequest` (`@Pattern("[a-zA-Z0-9_-]{3,30}")`); lista zarezerwowanych w `AppProperties` (porównanie case-insensitive); zajęty → `AliasAlreadyExistsException` → `409` (także przy wyścigu – `DataIntegrityViolationException`); frontend: opcjonalne pole „Własny alias”.
-- **Pliki:** DTO, `ShortUrlService`, `GlobalExceptionHandler`, `ShortenForm.tsx`, testy.
+- **Kroki:** pole `alias` w `CreateShortUrlRequest` (`@Pattern("[a-zA-Z0-9_-]{3,30}")`); lista zarezerwowanych w `AppProperties` (porównanie case-insensitive); unikalność aliasu rozróżnia wielkość liter; zarezerwowany → `ReservedAliasException` → `400` z `errors[{field:"alias"}]`; zajęty → `AliasAlreadyExistsException` → `409` (także przy wyścigu – `DataIntegrityViolationException` zamieniamy na `409` tylko, gdy `existsByCode(alias)` to potwierdzi); frontend: opcjonalne pole „Własny alias”.
+- **Pliki:** DTO, `AppProperties`, `application.yml` (`app.alias.reserved`), `ShortUrlService`, `exception/ReservedAliasException.java`, `exception/AliasAlreadyExistsException.java`, `GlobalExceptionHandler`, `ShortenForm.tsx`, `utils/validateAlias.ts`, `utils/apiErrorMessage.ts`, `api/shortUrlApi.ts`, testy.
 - **Definition of Done:**
-  - [ ] Alias poprawny → `201` z tym kodem; zajęty → `409`; zarezerwowany/niepoprawny → `400`
-  - [ ] Przekierowanie działa dla aliasu z `-` i `_`
+  - [x] Alias poprawny → `201` z tym kodem; zajęty → `409`; zarezerwowany/niepoprawny → `400`
+  - [x] Przekierowanie działa dla aliasu z `-` i `_`
 - **Testy:** jednostkowe (walidacja, słowa zarezerwowane), integracyjne (409), RTL (pole aliasu).
 - **Zależności:** T-17
 

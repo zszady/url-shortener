@@ -12,8 +12,10 @@ import org.springframework.test.web.servlet.MockMvc;
 import pl.zsz.urlshortener.config.AppProperties;
 import pl.zsz.urlshortener.dto.ShortUrlDetailsResponse;
 import pl.zsz.urlshortener.dto.ShortUrlResponse;
+import pl.zsz.urlshortener.exception.AliasAlreadyExistsException;
 import pl.zsz.urlshortener.exception.CodeGenerationException;
 import pl.zsz.urlshortener.exception.InvalidUrlException;
+import pl.zsz.urlshortener.exception.ReservedAliasException;
 import pl.zsz.urlshortener.exception.ShortUrlNotFoundException;
 import pl.zsz.urlshortener.service.ShortUrlService;
 
@@ -22,6 +24,7 @@ import java.time.Instant;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.nullValue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -47,7 +50,7 @@ class ShortUrlApiControllerTest {
 
 	@Test
 	void shouldReturn201WithLocationAndBody() throws Exception {
-		when(service.create("https://example.com")).thenReturn(new ShortUrlResponse("aB3xY9k",
+		when(service.create("https://example.com", null)).thenReturn(new ShortUrlResponse("aB3xY9k",
 				"http://localhost:8080/aB3xY9k", "https://example.com", Instant.parse("2026-11-30T12:00:00Z")));
 
 		mockMvc.perform(post("/api/urls").contentType(MediaType.APPLICATION_JSON)
@@ -62,14 +65,14 @@ class ShortUrlApiControllerTest {
 
 	@Test
 	void shouldTrimUrlBeforePassingItToService() throws Exception {
-		when(service.create("https://example.com")).thenReturn(new ShortUrlResponse("aB3xY9k",
+		when(service.create("https://example.com", null)).thenReturn(new ShortUrlResponse("aB3xY9k",
 				"http://localhost:8080/aB3xY9k", "https://example.com", Instant.parse("2026-11-30T12:00:00Z")));
 
 		mockMvc.perform(post("/api/urls").contentType(MediaType.APPLICATION_JSON)
 						.content("{\"url\":\"  https://example.com \\t\"}"))
 				.andExpect(status().isCreated());
 
-		verify(service).create("https://example.com");
+		verify(service).create("https://example.com", null);
 	}
 
 	@ParameterizedTest
@@ -113,7 +116,7 @@ class ShortUrlApiControllerTest {
 
 	@Test
 	void shouldReturn400WhenPolicyRejectsUrl() throws Exception {
-		when(service.create(anyString())).thenThrow(new InvalidUrlException("The URL must not point to this service"));
+		when(service.create(anyString(), any())).thenThrow(new InvalidUrlException("The URL must not point to this service"));
 
 		mockMvc.perform(post("/api/urls").contentType(MediaType.APPLICATION_JSON)
 						.content("{\"url\":\"http://localhost:8080/abc\"}"))
@@ -122,8 +125,85 @@ class ShortUrlApiControllerTest {
 	}
 
 	@Test
+	void shouldPassAliasToServiceAndReturn201() throws Exception {
+		when(service.create("https://example.com", "my-link_1")).thenReturn(new ShortUrlResponse("my-link_1",
+				"http://localhost:8080/my-link_1", "https://example.com", Instant.parse("2026-11-30T12:00:00Z")));
+
+		mockMvc.perform(post("/api/urls").contentType(MediaType.APPLICATION_JSON)
+						.content("{\"url\":\"https://example.com\",\"alias\":\" my-link_1 \"}"))
+				.andExpect(status().isCreated())
+				.andExpect(header().string("Location", "/api/urls/my-link_1"))
+				.andExpect(jsonPath("$.code").value("my-link_1"));
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {"\"\"", "\"   \"", "null"})
+	void shouldTreatBlankAliasAsNoAlias(String alias) throws Exception {
+		when(service.create("https://example.com", null)).thenReturn(new ShortUrlResponse("aB3xY9k",
+				"http://localhost:8080/aB3xY9k", "https://example.com", Instant.parse("2026-11-30T12:00:00Z")));
+
+		mockMvc.perform(post("/api/urls").contentType(MediaType.APPLICATION_JSON)
+						.content("{\"url\":\"https://example.com\",\"alias\":" + alias + "}"))
+				.andExpect(status().isCreated());
+
+		verify(service).create("https://example.com", null);
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {"ab", "a234567890123456789012345678901", "my link", "my.link", "my/link", "za\u017c\u00f3\u0142\u0107",
+			"a%20b"})
+	void shouldReturn400ProblemDetailForInvalidAlias(String alias) throws Exception {
+		mockMvc.perform(post("/api/urls").contentType(MediaType.APPLICATION_JSON)
+						.content("{\"url\":\"https://example.com\",\"alias\":\"" + alias + "\"}"))
+				.andExpect(status().isBadRequest())
+				.andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+				.andExpect(jsonPath("$.detail").value("The provided alias is invalid"))
+				.andExpect(jsonPath("$.errors[0].field").value("alias"))
+				.andExpect(jsonPath("$.errors[0].message").value(
+						"Alias must be 3-30 characters long and contain only letters, digits, '-' or '_'"));
+
+		verifyNoInteractions(service);
+	}
+
+	@Test
+	void shouldKeepUrlDetailWhenBothUrlAndAliasAreInvalid() throws Exception {
+		mockMvc.perform(post("/api/urls").contentType(MediaType.APPLICATION_JSON)
+						.content("{\"url\":\"ftp://example.com\",\"alias\":\"x\"}"))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.detail").value("The provided URL is invalid"))
+				.andExpect(jsonPath("$.errors[*].field").value(hasItem("alias")))
+				.andExpect(jsonPath("$.errors[*].field").value(hasItem("url")));
+	}
+
+	@Test
+	void shouldReturn400WhenAliasIsReserved() throws Exception {
+		when(service.create(anyString(), any())).thenThrow(new ReservedAliasException("API"));
+
+		mockMvc.perform(post("/api/urls").contentType(MediaType.APPLICATION_JSON)
+						.content("{\"url\":\"https://example.com\",\"alias\":\"API\"}"))
+				.andExpect(status().isBadRequest())
+				.andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+				.andExpect(jsonPath("$.detail").value("This alias is reserved"))
+				.andExpect(jsonPath("$.errors.length()").value(1))
+				.andExpect(jsonPath("$.errors[0].field").value("alias"))
+				.andExpect(jsonPath("$.errors[0].message").value("This alias is reserved"));
+	}
+
+	@Test
+	void shouldReturn409WhenAliasIsTaken() throws Exception {
+		when(service.create(anyString(), any())).thenThrow(new AliasAlreadyExistsException("taken"));
+
+		mockMvc.perform(post("/api/urls").contentType(MediaType.APPLICATION_JSON)
+						.content("{\"url\":\"https://example.com\",\"alias\":\"taken\"}"))
+				.andExpect(status().isConflict())
+				.andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+				.andExpect(jsonPath("$.status").value(409))
+				.andExpect(jsonPath("$.detail").value("Alias is already taken"));
+	}
+
+	@Test
 	void shouldReturn503WhenCodeGenerationFails() throws Exception {
-		when(service.create(anyString())).thenThrow(new CodeGenerationException("exhausted"));
+		when(service.create(anyString(), any())).thenThrow(new CodeGenerationException("exhausted"));
 
 		mockMvc.perform(post("/api/urls").contentType(MediaType.APPLICATION_JSON)
 						.content("{\"url\":\"https://example.com\"}"))
@@ -134,7 +214,7 @@ class ShortUrlApiControllerTest {
 
 	@Test
 	void shouldReturn500WithGenericDetailForUnexpectedError() throws Exception {
-		when(service.create(anyString())).thenThrow(new IllegalStateException("secret internal info"));
+		when(service.create(anyString(), any())).thenThrow(new IllegalStateException("secret internal info"));
 
 		mockMvc.perform(post("/api/urls").contentType(MediaType.APPLICATION_JSON)
 						.content("{\"url\":\"https://example.com\"}"))

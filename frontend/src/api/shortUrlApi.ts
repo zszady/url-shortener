@@ -1,3 +1,9 @@
+export type CreateShortUrlRequest = {
+  url: string;
+  /** Omitted (not an empty string) when the backend should generate the code. */
+  alias?: string;
+};
+
 export type ShortUrlResponse = {
   code: string;
   shortUrl: string;
@@ -59,11 +65,12 @@ export class ApiError extends Error {
 
 const BASE_PATH = '/api/urls';
 
-export async function createShortUrl(url: string): Promise<ShortUrlResponse> {
+export async function createShortUrl({ url, alias }: CreateShortUrlRequest): Promise<ShortUrlResponse> {
+  const payload: CreateShortUrlRequest = alias ? { url, alias } : { url };
   const { status, body } = await request(BASE_PATH, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-    body: JSON.stringify({ url }),
+    body: JSON.stringify(payload),
   });
   if (!isShortUrlResponse(body)) {
     throw unexpectedResponseError(status);

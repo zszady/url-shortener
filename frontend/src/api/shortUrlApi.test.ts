@@ -51,7 +51,7 @@ describe('createShortUrl', () => {
   it('posts the url as JSON to a relative path and returns the created link', async () => {
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(jsonResponse(created, 201));
 
-    await expect(createShortUrl('https://example.com/path?param=1')).resolves.toEqual(created);
+    await expect(createShortUrl({ url: 'https://example.com/path?param=1' })).resolves.toEqual(created);
 
     expect(fetchMock).toHaveBeenCalledWith(
       '/api/urls',
@@ -63,6 +63,42 @@ describe('createShortUrl', () => {
     );
   });
 
+  it('sends the alias when provided', async () => {
+    const fetchMock = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(jsonResponse({ ...created, code: 'moj-link' }, 201));
+
+    await expect(createShortUrl({ url: 'https://example.com', alias: 'moj-link' })).resolves.toMatchObject({
+      code: 'moj-link',
+    });
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/urls',
+      expect.objectContaining({ body: JSON.stringify({ url: 'https://example.com', alias: 'moj-link' }) }),
+    );
+  });
+
+  it('omits an empty alias from the request body', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(jsonResponse(created, 201));
+
+    await createShortUrl({ url: 'https://example.com', alias: '' });
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/urls',
+      expect.objectContaining({ body: JSON.stringify({ url: 'https://example.com' }) }),
+    );
+  });
+
+  it('throws ApiError with status 409 when the alias is taken', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(problem(409, 'Conflict', 'Alias is already taken'));
+
+    const error = await catchApiError(createShortUrl({ url: 'https://example.com', alias: 'moj-link' }));
+
+    expect(error.status).toBe(409);
+    expect(error.detail).toBe('Alias is already taken');
+    expect(error.source).toBe('problem');
+  });
+
   it('throws ApiError with detail and field errors on 400 ProblemDetail', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(
       problem(400, 'Bad Request', 'The provided URL is invalid', {
@@ -70,7 +106,7 @@ describe('createShortUrl', () => {
       }),
     );
 
-    const error = await catchApiError(createShortUrl(''));
+    const error = await catchApiError(createShortUrl({ url: '' }));
 
     expect(error.status).toBe(400);
     expect(error.title).toBe('Bad Request');
@@ -81,7 +117,7 @@ describe('createShortUrl', () => {
   it('throws ApiError with a generic message on network failure', async () => {
     vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('Failed to fetch'));
 
-    const error = await catchApiError(createShortUrl('https://example.com'));
+    const error = await catchApiError(createShortUrl({ url: 'https://example.com' }));
 
     expect(error.status).toBe(0);
     expect(error.detail).toBe(SERVER_UNAVAILABLE_MESSAGE);
@@ -92,7 +128,7 @@ describe('createShortUrl', () => {
       new Response('<html>Bad Gateway</html>', { status: 502, headers: { 'Content-Type': 'text/html' } }),
     );
 
-    const error = await catchApiError(createShortUrl('https://example.com'));
+    const error = await catchApiError(createShortUrl({ url: 'https://example.com' }));
 
     expect(error.status).toBe(502);
     expect(error.detail).toBe(SERVER_UNAVAILABLE_MESSAGE);
@@ -103,7 +139,7 @@ describe('createShortUrl', () => {
       new Response('<html>Service Unavailable</html>', { status: 503, headers: { 'Content-Type': 'text/html' } }),
     );
 
-    const error = await catchApiError(createShortUrl('https://example.com'));
+    const error = await catchApiError(createShortUrl({ url: 'https://example.com' }));
 
     expect(error.status).toBe(503);
     expect(error.source).toBe('client');
@@ -117,7 +153,7 @@ describe('createShortUrl', () => {
       }),
     );
 
-    const error = await catchApiError(createShortUrl('https://example.com'));
+    const error = await catchApiError(createShortUrl({ url: 'https://example.com' }));
 
     expect(error.status).toBe(503);
     expect(error.source).toBe('problem');
@@ -128,7 +164,7 @@ describe('createShortUrl', () => {
       new Response('{broken', { status: 500, headers: { 'Content-Type': 'application/problem+json' } }),
     );
 
-    const error = await catchApiError(createShortUrl('https://example.com'));
+    const error = await catchApiError(createShortUrl({ url: 'https://example.com' }));
 
     expect(error.status).toBe(500);
     expect(error.detail).toBe(SERVER_ERROR_MESSAGE);
@@ -139,7 +175,7 @@ describe('createShortUrl', () => {
       new Response('Internal error', { status: 500, headers: { 'Content-Type': 'text/plain' } }),
     );
 
-    const error = await catchApiError(createShortUrl('https://example.com'));
+    const error = await catchApiError(createShortUrl({ url: 'https://example.com' }));
 
     expect(error.status).toBe(500);
     expect(error.detail).toBe(SERVER_ERROR_MESSAGE);
@@ -148,7 +184,7 @@ describe('createShortUrl', () => {
   it('throws ApiError with a generic server error message when error JSON has no detail', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(jsonResponse({ title: 'Bad Request' }, 400));
 
-    const error = await catchApiError(createShortUrl('https://example.com'));
+    const error = await catchApiError(createShortUrl({ url: 'https://example.com' }));
 
     expect(error.status).toBe(400);
     expect(error.detail).toBe(SERVER_ERROR_MESSAGE);
@@ -157,7 +193,7 @@ describe('createShortUrl', () => {
   it('throws ApiError with the real status when a successful response has an unexpected shape', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(jsonResponse({ foo: 'bar' }, 201));
 
-    const error = await catchApiError(createShortUrl('https://example.com'));
+    const error = await catchApiError(createShortUrl({ url: 'https://example.com' }));
 
     expect(error.status).toBe(201);
     expect(error.title).toBe('Unexpected Response');

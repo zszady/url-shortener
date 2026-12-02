@@ -118,7 +118,8 @@ class UrlPolicyTest {
 	}
 
 	private static AppProperties properties(String baseUrl) {
-		return new AppProperties(baseUrl, new AppProperties.Code(7), new AppProperties.Cors(List.of()));
+		return new AppProperties(baseUrl, new AppProperties.Code(7), new AppProperties.Cors(List.of()),
+				new AppProperties.Alias(List.of()));
 	}
 
 }

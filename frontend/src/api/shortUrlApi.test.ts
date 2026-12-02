@@ -98,6 +98,31 @@ describe('createShortUrl', () => {
     expect(error.detail).toBe(SERVER_UNAVAILABLE_MESSAGE);
   });
 
+  it('marks a 503 HTML response as a client-generated error', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response('<html>Service Unavailable</html>', { status: 503, headers: { 'Content-Type': 'text/html' } }),
+    );
+
+    const error = await catchApiError(createShortUrl('https://example.com'));
+
+    expect(error.status).toBe(503);
+    expect(error.source).toBe('client');
+  });
+
+  it('marks a 503 ProblemDetail response as a server problem', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify({ status: 503, detail: 'Could not generate a unique code, please try again' }), {
+        status: 503,
+        headers: { 'Content-Type': 'application/problem+json' },
+      }),
+    );
+
+    const error = await catchApiError(createShortUrl('https://example.com'));
+
+    expect(error.status).toBe(503);
+    expect(error.source).toBe('problem');
+  });
+
   it('throws ApiError with a generic server error message when the error JSON is malformed', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(
       new Response('{broken', { status: 500, headers: { 'Content-Type': 'application/problem+json' } }),

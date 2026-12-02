@@ -245,7 +245,7 @@
   3. Opcjonalnie: raport pokrycia frontendu (`vitest --coverage`) – bez progu.
 - **Pliki:** `backend/build.gradle`, testy w `backend/src/test/**`.
 - **Definition of Done:**
-  - [ ] `./gradlew build` failuje, gdy pokrycie `service` < 80%
+  - [x] `./gradlew build` failuje, gdy pokrycie `service` < 80%
   - [ ] Aktualne pokrycie ≥ 80%, CI zielone
 - **Testy:** brakujące przypadki serwisu.
 - **Zależności:** T-11

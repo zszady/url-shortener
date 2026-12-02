@@ -8,6 +8,7 @@ import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -33,6 +34,21 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 		// Messages of InvalidUrlException are fixed texts and never contain the submitted URL.
 		log.warn("Rejected URL by policy: {}", e.getMessage());
 		return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, e.getMessage());
+	}
+
+	@ExceptionHandler(ReservedAliasException.class)
+	ProblemDetail handleReservedAlias(ReservedAliasException e) {
+		log.warn("Rejected reserved alias: {}", e.getMessage());
+		ProblemDetail body = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "This alias is reserved");
+		// Same "errors" shape as bean validation failures, so clients can attach the message to the alias field.
+		body.setProperty("errors", List.of(Map.of("field", "alias", "message", "This alias is reserved")));
+		return body;
+	}
+
+	@ExceptionHandler(AliasAlreadyExistsException.class)
+	ProblemDetail handleAliasAlreadyExists(AliasAlreadyExistsException e) {
+		log.warn("Rejected taken alias: {}", e.getMessage());
+		return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, "Alias is already taken");
 	}
 
 	@ExceptionHandler(CodeGenerationException.class)
@@ -61,7 +77,12 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 				.sorted()
 				.toList());
 		// One field can fail several constraints in random order, so detail is fixed and the specifics go to "errors".
-		ProblemDetail body = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "The provided URL is invalid");
+		// Without the isEmpty check, allMatch on no field errors (e.g. a class-level constraint) would be true.
+		List<FieldError> fieldErrors = ex.getBindingResult().getFieldErrors();
+		boolean onlyAliasInvalid = !fieldErrors.isEmpty()
+				&& fieldErrors.stream().allMatch(error -> "alias".equals(error.getField()));
+		String detail = onlyAliasInvalid ? "The provided alias is invalid" : "The provided URL is invalid";
+		ProblemDetail body = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, detail);
 		body.setProperty("errors", errors);
 		return handleExceptionInternal(ex, body, headers, HttpStatus.BAD_REQUEST, request);
 	}

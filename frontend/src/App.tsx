@@ -1,5 +1,11 @@
 import { useRef, useState } from 'react';
-import { createShortUrl, getShortUrl, type ShortUrlDetails, type ShortUrlResponse } from './api/shortUrlApi';
+import {
+  createShortUrl,
+  getShortUrl,
+  type CreateShortUrlRequest,
+  type ShortUrlDetails,
+  type ShortUrlResponse,
+} from './api/shortUrlApi';
 import { ErrorMessage } from './components/ErrorMessage';
 import { ShortenForm } from './components/ShortenForm';
 import { ShortUrlResult } from './components/ShortUrlResult';
@@ -14,7 +20,7 @@ export function App() {
   // Code currently on screen; async refresh callbacks compare against it to drop stale responses.
   const currentCodeRef = useRef<string | null>(null);
 
-  async function handleSubmit(url: string) {
+  async function handleSubmit(request: CreateShortUrlRequest) {
     // Invalidate in-flight refreshes as soon as a new submit starts, not only when it succeeds.
     currentCodeRef.current = null;
     setLoading(true);
@@ -22,7 +28,7 @@ export function App() {
     setRefreshing(false);
     setRefreshError(null);
     try {
-      const created = await createShortUrl(url);
+      const created = await createShortUrl(request);
       currentCodeRef.current = created.code;
       setResult(created);
     } catch (e) {

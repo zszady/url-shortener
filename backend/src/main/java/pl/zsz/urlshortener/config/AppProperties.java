@@ -20,7 +20,8 @@ import java.util.List;
 public record AppProperties(
 		@NotBlank String baseUrl,
 		@Valid @NotNull @DefaultValue Code code,
-		@Valid @NotNull @DefaultValue Cors cors) {
+		@Valid @NotNull @DefaultValue Cors cors,
+		@Valid @NotNull @DefaultValue Alias alias) {
 
 	public record Code(
 			// Upper bound: short_url.code is VARCHAR(30) and the redirect route accepts at most 30 characters.
@@ -28,6 +29,12 @@ public record AppProperties(
 	}
 
 	public record Cors(@NotNull @DefaultValue List<String> allowedOrigins) {
+	}
+
+	/**
+	 * @param reserved aliases that users may not claim; compared case-insensitively
+	 */
+	public record Alias(@NotNull @DefaultValue List<String> reserved) {
 	}
 
 }

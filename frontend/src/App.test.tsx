@@ -83,6 +83,42 @@ describe('App', () => {
     expect(alert).toHaveTextContent('The provided URL is invalid');
   });
 
+  it('sends the custom alias and shows the link with it', async () => {
+    const user = userEvent.setup();
+    const withAlias = { ...created, code: 'moj-link', shortUrl: 'http://localhost:8080/moj-link' };
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(jsonResponse(withAlias, 201));
+    render(<App />);
+
+    await user.type(screen.getByLabelText('Adres URL'), 'https://example.com');
+    await user.type(screen.getByLabelText('Własny alias (opcjonalnie)'), 'moj-link{Enter}');
+
+    expect(await screen.findByRole('link', { name: linkName(withAlias.shortUrl) })).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/urls',
+      expect.objectContaining({ body: JSON.stringify({ url: 'https://example.com/', alias: 'moj-link' }) }),
+    );
+  });
+
+  it('shows a Polish message when the alias is already taken (409)', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      jsonResponse(
+        { title: 'Conflict', status: 409, detail: 'Alias is already taken' },
+        409,
+        'application/problem+json',
+      ),
+    );
+    render(<App />);
+
+    await user.type(screen.getByLabelText('Adres URL'), 'https://example.com');
+    await user.type(screen.getByLabelText('Własny alias (opcjonalnie)'), 'zajety{Enter}');
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Ten alias jest już zajęty, wybierz inny.');
+    expect(alert).toHaveTextContent('Alias is already taken');
+    expect(screen.getByLabelText('Własny alias (opcjonalnie)')).toHaveValue('zajety');
+  });
+
   it('shows the unavailable message on a network error and clears it on the next submit', async () => {
     const user = userEvent.setup();
     const fetchMock = vi

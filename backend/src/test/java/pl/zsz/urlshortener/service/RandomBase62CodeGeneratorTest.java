@@ -74,7 +74,8 @@ class RandomBase62CodeGeneratorTest {
 		AppProperties properties = new AppProperties(
 				"http://localhost:8080",
 				new AppProperties.Code(length),
-				new AppProperties.Cors(List.of("http://localhost:5173")));
+				new AppProperties.Cors(List.of("http://localhost:5173")),
+				new AppProperties.Alias(List.of()));
 		return new RandomBase62CodeGenerator(properties);
 	}
 

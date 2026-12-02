@@ -40,6 +40,8 @@ h1 {
   --color-border: #6e7781;
   --color-primary: #0b57d0;
   --color-primary-text: #ffffff;
+  /* 6.4:1 contrast on white. */
+  --color-muted: #57606a;
 }
 
 .shorten-form {
@@ -50,12 +52,6 @@ h1 {
 
 .shorten-form label {
   font-weight: 600;
-}
-
-.shorten-form__row {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
 }
 
 .shorten-form input {
@@ -87,13 +83,20 @@ h1 {
 }
 
 @media (min-width: 30rem) {
-  .shorten-form__row {
-    flex-direction: row;
+  .shorten-form button {
+    align-self: flex-start;
   }
+}
 
-  .shorten-form input {
-    flex: 1;
-  }
+.shorten-form__alias-label,
+.shorten-form button {
+  margin-top: 0.5rem;
+}
+
+.field-hint {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--color-muted);
 }
 
 .field-error,

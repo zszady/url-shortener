@@ -41,6 +41,17 @@ class AppPropertiesTest {
 	}
 
 	@Test
+	void shouldBindReservedAliasesAndDefaultToEmptyList() {
+		contextRunner
+				.withPropertyValues("app.base-url=http://localhost:8080", "app.alias.reserved=api,Admin")
+				.run(context -> assertThat(context.getBean(AppProperties.class).alias().reserved())
+						.containsExactly("api", "Admin"));
+		contextRunner
+				.withPropertyValues("app.base-url=http://localhost:8080")
+				.run(context -> assertThat(context.getBean(AppProperties.class).alias().reserved()).isEmpty());
+	}
+
+	@Test
 	void shouldFailStartupWhenCodeLengthIsOutOfRange() {
 		contextRunner
 				.withPropertyValues("app.base-url=http://localhost:8080", "app.code.length=31")

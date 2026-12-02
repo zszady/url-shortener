@@ -8,13 +8,18 @@ import org.springframework.transaction.annotation.Transactional;
 import pl.zsz.urlshortener.config.AppProperties;
 import pl.zsz.urlshortener.dto.ShortUrlDetailsResponse;
 import pl.zsz.urlshortener.dto.ShortUrlResponse;
+import pl.zsz.urlshortener.exception.AliasAlreadyExistsException;
 import pl.zsz.urlshortener.exception.CodeGenerationException;
+import pl.zsz.urlshortener.exception.ReservedAliasException;
 import pl.zsz.urlshortener.exception.ShortUrlNotFoundException;
 import pl.zsz.urlshortener.model.ShortUrl;
 import pl.zsz.urlshortener.repository.ShortUrlRepository;
 
 import java.net.URI;
 import java.time.Clock;
+import java.util.Locale;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 @Service
 public class ShortUrlService {
@@ -28,6 +33,7 @@ public class ShortUrlService {
 	private final UrlPolicy urlPolicy;
 	private final AppProperties properties;
 	private final Clock clock;
+	private final Set<String> reservedAliases;
 
 	public ShortUrlService(ShortUrlRepository repository, CodeGenerator codeGenerator, UrlPolicy urlPolicy,
 			AppProperties properties, Clock clock) {
@@ -36,27 +42,31 @@ public class ShortUrlService {
 		this.urlPolicy = urlPolicy;
 		this.properties = properties;
 		this.clock = clock;
+		this.reservedAliases = properties.alias().reserved().stream()
+				.map(word -> word.toLowerCase(Locale.ROOT))
+				.collect(Collectors.toUnmodifiableSet());
 	}
 
 	/**
+	 * Creates a short URL with the given alias, or with a generated code when {@code alias} is null.
+	 * <p>
 	 * Intentionally not {@code @Transactional}: a failed saveAndFlush marks the surrounding transaction
 	 * as rollback-only, so every attempt must run in its own (repository-level) transaction.
 	 */
-	public ShortUrlResponse create(String url) {
+	public ShortUrlResponse create(String url, String alias) {
 		urlPolicy.check(url);
 		// Safe after the policy check, which already parsed the same string with URI.create.
 		String targetHost = URI.create(url).getHost();
+		if (alias != null) {
+			return createWithAlias(url, alias, targetHost);
+		}
 		for (int attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
 			String code = codeGenerator.generate();
 			if (repository.existsByCode(code)) {
 				continue;
 			}
 			try {
-				ShortUrl saved = repository.saveAndFlush(ShortUrl.create(code, url, clock));
-				// Key-value pairs become separate JSON fields in structured logs; the message keeps them readable locally.
-				log.atInfo().addKeyValue("code", code).addKeyValue("targetHost", targetHost)
-						.log("Short URL created: code={}, targetHost={}", code, targetHost);
-				return ShortUrlResponse.from(saved, properties.baseUrl());
+				return save(code, url, targetHost);
 			} catch (DataIntegrityViolationException e) {
 				// Another request inserted the same code between existsByCode and the INSERT.
 				log.debug("Code collision on insert: code={}", code);
@@ -64,6 +74,36 @@ public class ShortUrlService {
 		}
 		log.error("Could not generate a unique code after {} attempts", MAX_ATTEMPTS);
 		throw new CodeGenerationException("Could not generate a unique code after " + MAX_ATTEMPTS + " attempts");
+	}
+
+	private ShortUrlResponse createWithAlias(String url, String alias, String targetHost) {
+		// Case-insensitive, so "API" or "Admin" cannot be used to imitate a reserved path.
+		if (reservedAliases.contains(alias.toLowerCase(Locale.ROOT))) {
+			throw new ReservedAliasException(alias);
+		}
+		// Codes are case-sensitive (like generated base62 codes), so "MyLink" and "mylink" are different aliases.
+		if (repository.existsByCode(alias)) {
+			throw new AliasAlreadyExistsException(alias);
+		}
+		try {
+			return save(alias, url, targetHost);
+		} catch (DataIntegrityViolationException e) {
+			// Only a row with this code proves a race on the UNIQUE constraint; any other violation is a real
+			// error and must surface as 500 instead of being masked as "alias taken".
+			if (!repository.existsByCode(alias)) {
+				throw e;
+			}
+			// Unlike a generated code there is nothing to retry, the user has to pick another alias.
+			throw new AliasAlreadyExistsException(alias);
+		}
+	}
+
+	private ShortUrlResponse save(String code, String url, String targetHost) {
+		ShortUrl saved = repository.saveAndFlush(ShortUrl.create(code, url, clock));
+		// Key-value pairs become separate JSON fields in structured logs; the message keeps them readable locally.
+		log.atInfo().addKeyValue("code", code).addKeyValue("targetHost", targetHost)
+				.log("Short URL created: code={}, targetHost={}", code, targetHost);
+		return ShortUrlResponse.from(saved, properties.baseUrl());
 	}
 
 	/**

@@ -21,6 +21,19 @@ app:
     length: 7
   cors:
     allowed-origins: ${APP_CORS_ALLOWED_ORIGINS:http://localhost:5173}
+  alias:
+    # Case-insensitive. "error" is Spring Boot's error path, which wins over /{code} in routing.
+    reserved:
+      - api
+      - admin
+      - actuator
+      - assets
+      - error
+      - health
+      - static
+      - index
+      - favicon
+      - robots
 
 management:
   endpoints:

@@ -157,7 +157,8 @@ h3 {
 
 /* ===== Cards ===== */
 .shorten-form,
-.result {
+.result,
+.recent {
   background-color: var(--color-surface);
   border: var(--border-width) solid var(--color-border);
   border-radius: var(--radius-lg);
@@ -229,14 +230,16 @@ h3 {
 }
 
 /* Secondary variant for buttons inside the result card */
-.result .button {
+.result .button,
+.recent .button {
   color: var(--color-primary);
   background-color: var(--color-surface);
   border-color: var(--color-border-strong);
   box-shadow: none;
 }
 
-.result .button:hover:not(:disabled) {
+.result .button:hover:not(:disabled),
+.recent .button:hover:not(:disabled) {
   background-color: var(--color-surface-alt);
   box-shadow: var(--shadow-sm);
 }
@@ -435,6 +438,91 @@ h3 {
     grid-template-columns: max-content minmax(0, 1fr);
     column-gap: var(--space-5);
     align-items: baseline;
+  }
+}
+
+/* ===== Recent links ===== */
+.recent {
+  overflow-wrap: anywhere;
+}
+
+.recent__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+}
+
+.recent__header h2 {
+  margin: 0;
+}
+
+.recent__empty {
+  margin: 0;
+  color: var(--color-muted);
+}
+
+.recent__list {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.recent__item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  background-color: var(--color-surface-alt);
+  border-radius: var(--radius-md);
+}
+
+.recent__main {
+  flex: 1;
+  min-width: 0;
+}
+
+.recent__link {
+  font-family: var(--font-mono);
+  font-weight: var(--font-weight-bold);
+  color: var(--color-primary);
+  text-underline-offset: 0.2em;
+}
+
+.recent__original,
+.recent__meta {
+  margin: var(--space-1) 0 0;
+  font-size: var(--font-size-sm);
+  color: var(--color-muted);
+}
+
+.recent__expired {
+  font-weight: var(--font-weight-bold);
+  color: var(--color-danger);
+}
+
+.recent__copy-status {
+  min-height: 1.5em;
+  margin: var(--space-2) 0 0;
+  font-size: var(--font-size-sm);
+}
+
+.recent__copy-status--copied {
+  color: var(--color-success);
+}
+
+.recent__copy-status--failed {
+  color: var(--color-danger);
+}
+
+@media (min-width: 30rem) {
+  .recent__item {
+    flex-direction: row;
+    align-items: center;
   }
 }
 

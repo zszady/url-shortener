@@ -309,8 +309,8 @@
 - **Kroki:** hook `useRecentLinks` (localStorage, limit np. 20, odporność na uszkodzony JSON); komponent `RecentLinks` z kopiowaniem; przycisk „Wyczyść”.
 - **Pliki:** `src/hooks/useRecentLinks.ts`, `src/components/RecentLinks.tsx`, testy.
 - **Definition of Done:**
-  - [ ] Lista przetrwa odświeżenie strony
-  - [ ] Uszkodzone dane w localStorage nie wywracają aplikacji
+  - [x] Lista przetrwa odświeżenie strony
+  - [x] Uszkodzone dane w localStorage nie wywracają aplikacji
 - **Testy:** RTL + jednostkowe hooka (mock localStorage).
 - **Zależności:** T-17
 

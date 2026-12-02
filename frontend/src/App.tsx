@@ -8,7 +8,9 @@ import {
 } from './api/shortUrlApi';
 import { ErrorMessage } from './components/ErrorMessage';
 import { ShortenForm } from './components/ShortenForm';
+import { RecentLinks } from './components/RecentLinks';
 import { ShortUrlResult } from './components/ShortUrlResult';
+import { useRecentLinks } from './hooks/useRecentLinks';
 import { toDisplayError, type DisplayError } from './utils/apiErrorMessage';
 
 export function App() {
@@ -19,6 +21,7 @@ export function App() {
   const [refreshError, setRefreshError] = useState<DisplayError | null>(null);
   // Code currently on screen; async refresh callbacks compare against it to drop stale responses.
   const currentCodeRef = useRef<string | null>(null);
+  const recentLinks = useRecentLinks();
 
   async function handleSubmit(request: CreateShortUrlRequest) {
     // Invalidate in-flight refreshes as soon as a new submit starts, not only when it succeeds.
@@ -31,6 +34,7 @@ export function App() {
       const created = await createShortUrl(request);
       currentCodeRef.current = created.code;
       setResult(created);
+      recentLinks.add(created);
     } catch (e) {
       currentCodeRef.current = null;
       setResult(null);
@@ -90,6 +94,7 @@ export function App() {
           onRefresh={() => void handleRefresh()}
         />
       )}
+      <RecentLinks links={recentLinks.links} onClear={recentLinks.clear} />
     </main>
   );
 }

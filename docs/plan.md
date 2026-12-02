@@ -274,10 +274,10 @@
   4. Aktualizacja README (uruchomienie, zmienne, decyzje); ewentualnie tag `v0.1.0`.
 - **Pliki:** `README.md`, `docs/performance.md`.
 - **Definition of Done:**
-  - [ ] p95 przekierowania < 50 ms lokalnie (udokumentowane)
-  - [ ] Wszystkie punkty MVP (README §3) zademonstrowane ręcznie od zera wg README
-  - [ ] Lighthouse Accessibility bez krytycznych uwag
-  - [ ] README zgodne ze stanem kodu
+  - [x] p95 przekierowania < 50 ms lokalnie (udokumentowane)
+  - [x] Wszystkie punkty MVP (README §3) zademonstrowane ręcznie od zera wg README
+  - [x] Lighthouse Accessibility bez krytycznych uwag
+  - [x] README zgodne ze stanem kodu
 - **Testy:** pełny zestaw zielony w CI; ręczny scenariusz end-to-end.
 - **Zależności:** T-14, T-15, T-16
 

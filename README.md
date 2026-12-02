@@ -47,6 +47,13 @@ Aplikacja webowa do skracania długich adresów URL. Użytkownik wkleja długi l
 
 Projekt najlepiej wygenerować przez [start.spring.io](https://start.spring.io) (Project: **Gradle - Groovy**, Language: **Java**, Spring Boot **4.x**, Java **21**), a potem porównać z poniższą listą. Cały kod aplikacji i testów piszemy w **Javie**. Kotlina nie używamy nigdzie, także w skryptach builda.
 
+Faktyczne zależności (Spring Boot 4.2.0, plugin `io.spring.dependency-management`, pluginy `java` i `jacoco`):
+
+| Zakres | Artefakty |
+|---|---|
+| `implementation` | `spring-boot-starter-actuator`, `spring-boot-starter-data-jpa`, `spring-boot-starter-liquibase`, `spring-boot-starter-validation`, `spring-boot-starter-webmvc` |
+| `runtimeOnly` | `org.postgresql:postgresql` |
+| `testImplementation` | `spring-boot-starter-actuator-test`, `spring-boot-starter-data-jpa-test`, `spring-boot-starter-liquibase-test`, `spring-boot-starter-validation-test`, `spring-boot-starter-webmvc-test`, `spring-boot-testcontainers`, `org.testcontainers:testcontainers-junit-jupiter`, `org.testcontainers:testcontainers-postgresql` |
 
 > Spring Boot 4 jest podzielony na mniejsze moduły i ma osobne startery, np. `spring-boot-starter-webmvc` czy `spring-boot-starter-liquibase`. Dokładne nazwy artefaktów (szczególnie Testcontainers) sprawdź w projekcie wygenerowanym przez start.spring.io.
 
@@ -107,9 +114,9 @@ Request:
   "expiresAt": "2027-01-01T00:00:00Z"
 }
 ```
-Pola `alias` i `expiresAt` są opcjonalne i dochodzą po MVP.
+Pola `alias` i `expiresAt` są opcjonalne i dochodzą po MVP. W obecnej wersji backend czyta tylko pole `url`.
 
-Response `201 Created`:
+Response `201 Created` z nagłówkiem `Location: /api/urls/{code}`:
 ```json
 {
   "code": "aB3xY9k",
@@ -120,8 +127,10 @@ Response `201 Created`:
 ```
 
 ### `GET /{code}` — przekierowanie
-- `302 Found` z nagłówkiem `Location: <originalUrl>`
-- `404 Not Found`, gdy kod nie istnieje
+- `302 Found` z nagłówkiem `Location: <originalUrl>` i `Cache-Control: no-store`
+- `404 Not Found` (ProblemDetail), gdy kod nie istnieje
+- `HEAD /{code}` zwraca to samo, ale nie zwiększa licznika (R-6)
+- Kod w ścieżce musi pasować do `[a-zA-Z0-9_-]{3,30}`, więc np. `/favicon.ico` nie jest traktowane jako kod
 - `410 Gone`, gdy link wygasł (po MVP)
 
 ### `GET /api/urls/{code}` — szczegóły linku
@@ -137,19 +146,36 @@ Response `200 OK`:
   "expiresAt": null
 }
 ```
+- `404 Not Found`, gdy kod nie istnieje.
+
+### `GET /actuator/health` — stan aplikacji
+- `200 OK` z `{"status":"UP"}` (bez szczegółów). Inne endpointy Actuatora nie są wystawione.
+
+### Kody odpowiedzi `POST /api/urls`
+
+| Status | Kiedy | `detail` |
+|---|---|---|
+| `201` | link utworzony | — |
+| `400` | niepoprawny URL (walidacja pola `url`) | `The provided URL is invalid` + lista `errors` |
+| `400` | URL wskazuje na sam skracacz (NFR-3) | `The URL must not point to this service` |
+| `400` | zły lub pusty JSON | `Malformed request body` |
+| `503` | 5 kolizji kodu z rzędu (R-4) | `Could not generate a unique code, please try again` |
+| `500` | nieoczekiwany błąd | `An unexpected error occurred` |
 
 ### Format błędów
 
-Wszystkie błędy zwracają jednolitą strukturę (RFC 7807 / `ProblemDetail` w Spring Boot):
+Wszystkie błędy zwracają jednolitą strukturę (RFC 7807 / `ProblemDetail` w Spring Boot), `Content-Type: application/problem+json`. Pole `type` ma domyślną wartość `about:blank`, więc Spring go nie wysyła. Błąd walidacji ma dodatkowo listę `errors` z polem i komunikatem:
 ```json
 {
-  "type": "about:blank",
   "title": "Bad Request",
   "status": 400,
   "detail": "The provided URL is invalid",
-  "instance": "/api/urls"
+  "errors": [
+    { "field": "url", "message": "The provided URL is invalid" }
+  ]
 }
 ```
+Pozostałe błędy mają tylko `title`, `status` i `detail`, np. `{"title":"Not Found","status":404,"detail":"Short URL with code 'abc1234' not found"}`.
 
 ## 6. Model danych
 
@@ -236,7 +262,8 @@ databaseChangeLog:
 │   │   ├── service/
 │   │   ├── repository/
 │   │   ├── model/          # encje JPA
-│   │   ├── dto/
+│   │   ├── dto/            # rekordy API + walidator URL (dto/validation)
+│   │   ├── config/         # AppProperties, CORS, Clock
 │   │   └── exception/      # globalny handler błędów
 │   ├── src/main/resources/
 │   │   ├── application.yml
@@ -254,6 +281,7 @@ databaseChangeLog:
 │   │   └── App.tsx
 │   ├── package.json
 │   └── vite.config.ts
+├── docs/                   # architektura, plan, pomiary i przeglądy (performance, security-review, accessibility)
 ├── docker-compose.yml
 ├── .github/workflows/ci.yml
 ├── CLAUDE.md               # instrukcje dla agenta AI
@@ -269,18 +297,22 @@ databaseChangeLog:
 
 ### Kroki
 ```bash
-# 1. Baza danych
+# 1. Baza danych (status "healthy" w: docker compose ps)
 docker compose up -d postgres
 
-# 2. Backend (http://localhost:8080)
+# 2. Backend (http://localhost:8080), osobny terminal
 cd backend
-./gradlew bootRun
+./gradlew bootRun          # Windows PowerShell: .\gradlew.bat bootRun
 
-# 3. Frontend (http://localhost:5173)
+# 3. Frontend (http://localhost:5173), osobny terminal
 cd frontend
+nvm use                    # opcjonalnie; nvm (Linux/macOS) czyta .nvmrc, nvm-windows wymaga wersji: nvm use <wersja z .nvmrc>
 npm install
 npm run dev
 ```
+Frontend w trybie dev przekazuje `/api` do `http://localhost:8080` (proxy Vite). Krótkie linki (`http://localhost:8080/{code}`) obsługuje bezpośrednio backend.
+
+Ustawienie zmiennej w PowerShell przed `bootRun`: `$env:APP_BASE_URL = "http://localhost:8081"`, w bashu: `APP_BASE_URL=http://localhost:8081 ./gradlew bootRun`.
 
 ### Zmienne środowiskowe
 
@@ -289,7 +321,8 @@ npm run dev
 | `DB_URL`           | `jdbc:postgresql://localhost:5432/urlshortener` | Adres bazy                |
 | `DB_USER`          | `postgres`                                     | Użytkownik bazy           |
 | `DB_PASSWORD`      | `postgres`                                     | Hasło (tylko lokalnie!)   |
-| `APP_BASE_URL`     | `http://localhost:8080`                        | Prefiks krótkich linków   |
+| `APP_BASE_URL`     | `http://localhost:8080`                        | Prefiks krótkich linków; jego host (i port dla localhost) blokuje pętle (R-2) |
+| `APP_CORS_ALLOWED_ORIGINS` | `http://localhost:5173`                | Originy dopuszczone przez CORS dla `/api/**`, kilka rozdzielonych przecinkiem (NFR-5) |
 | `SPRING_PROFILES_ACTIVE` | (brak)                                      | `prod` włącza logi JSON (format logstash); bez profilu logi są czytelne |
 
 ## 11. Testy
@@ -301,17 +334,20 @@ npm run dev
   - przekierowanie → `302` i wzrost licznika,
   - nieistniejący kod → `404`,
   - niepoprawny URL → `400`.
-- Uruchomienie: `cd backend && ./gradlew test`, a pełny build z testami: `./gradlew build`
+- Testy warstwy web (`@WebMvcTest`): statusy, ProblemDetail, routing, `HEAD` bez liczenia kliknięcia.
+- Uruchomienie: `cd backend && ./gradlew test`, a pełny build z testami: `./gradlew build` (Windows: `.\gradlew.bat`). Testcontainers wymaga działającego Dockera.
+- Pokrycie (NFR-10): JaCoCo, raport w `backend/build/reports/jacoco/test/html/index.html`. `./gradlew build` (przez `check`) kończy się błędem, gdy pokrycie linii lub gałęzi pakietu `service` spadnie poniżej 80%.
+- Wydajność (NFR-1): wynik i sposób powtórzenia pomiaru w `docs/performance.md`.
 
 ### Frontend
 - Testy komponentów (Vitest + React Testing Library): wysłanie formularza, wyświetlenie wyniku, obsługa błędu.
-- Uruchomienie: `cd frontend && npm test`
+- Uruchomienie: `cd frontend && npm test`, lint: `npm run lint`, build: `npm run build`
 
 ## 12. CI/CD
 
-GitHub Actions (`.github/workflows/ci.yml`) przy każdym pushu i PR:
-1. Build i testy backendu (`./gradlew build`) z cache Gradle (`gradle/actions/setup-gradle`).
-2. Lint, testy i build frontendu (`npm ci && npm run lint && npm test && npm run build`).
+GitHub Actions (`.github/workflows/ci.yml`) przy każdym PR oraz przy pushu do `main`:
+1. Build i testy backendu (`./gradlew build`, Java 21 Temurin) z cache Gradle (`gradle/actions/setup-gradle`), w tym próg pokrycia JaCoCo. Przy porażce raporty testów trafiają do artefaktu `backend-reports`.
+2. Lint, testy i build frontendu (`npm ci && npm run lint && npm test && npm run build`) na Node z `frontend/.nvmrc`.
 3. Merge do `main` tylko przy zielonym CI.
 
 

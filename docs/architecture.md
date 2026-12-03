@@ -6,7 +6,7 @@
 
 URL Shortener to aplikacja full-stack: jednostronicowy frontend (React + TypeScript + Vite) pozwala wkleić długi adres i dostać krótki link, a backend (Java 21, Spring Boot 4.x, Web MVC + Data JPA) generuje 7-znakowy kod base62, zapisuje go w PostgreSQL 16 i obsługuje przekierowanie `GET /{code}` → `302 Found`. Każde przekierowanie atomowo zwiększa licznik kliknięć, a `GET /api/urls/{code}` zwraca statystyki linku. Schemat bazy tworzy wyłącznie Liquibase (YAML), Hibernate tylko go waliduje. Całość jest celowo prosta: jeden backend (monolit warstwowy), jedna tabela, bez cache i kolejek – to projekt edukacyjny, w którym liczą się dobre nawyki (testy, migracje, CI), a nie skala.
 
-**Stan repozytorium (2026-12-03):** zrealizowane wszystkie zadania z `docs/plan.md` (T-01…T-23): MVP (M0–M3) oraz rozszerzenia FR-4 (T-18), FR-5 (T-19), FR-6 (T-20), NFR-4 (T-21), odświeżenie UI (T-22) i zwijane opcje formularza (T-23). Backend, frontend, `docker-compose.yml` i CI są na `main`.
+**Stan repozytorium (2026-12-03):** zrealizowane wszystkie zadania z `docs/plan.md` (T-01…T-23): MVP (M0–M3) oraz rozszerzenia FR-4 (T-18), FR-5 (T-19), FR-6 (T-20), NFR-4 (T-21), odświeżenie UI (T-22) i zwijane opcje formularza (T-23). Backend, frontend, `docker-compose.yml` i CI są na `main`. Po PR #33 `docker compose up -d --build` uruchamia pełny lokalny stack (postgres + backend + frontend na nginx) pod `http://localhost:8088`; tryb dev (baza w Dockerze, `bootRun` + `npm run dev`) działa dalej (§11).
 
 ## 2. Analiza wymagań
 
@@ -30,8 +30,8 @@ URL Shortener to aplikacja full-stack: jednostronicowy frontend (React + TypeScr
 | NFR-2 | Tylko schematy `http`/`https` | Tak | Walidacja przez parsowanie `java.net.URI`, nie tylko `startsWith`. |
 | NFR-3 | Brak przekierowań na domenę skracacza | Tak | Porównanie hosta (i portu) z `APP_BASE_URL` – luka #7. |
 | NFR-4 | Rate limiting 30/min/IP | Nie (po MVP) | **Wdrożone w T-21.** Własny licznik w pamięci (okno stałe) w interceptorze MVC, tylko `POST /api/urls`; przekroczenie → `429` + `Retry-After`. Szczegóły: §5 „Rate limiting (NFR-4)”, §9. |
-| NFR-5 | CORS w dev tylko dla originu frontendu | Tak | Przy proxy Vite CORS nie jest potrzebny – luka #11. |
-| NFR-6 | Konfiguracja DB i base URL ze zmiennych środowiskowych | Tak | `application.yml` z placeholderami `${DB_URL:...}`. |
+| NFR-5 | CORS w dev tylko dla originu frontendu | Tak | Przy proxy Vite (dev) i nginx (Docker) żądania są same-origin, CORS nie jest potrzebny – luka #11. |
+| NFR-6 | Konfiguracja DB i base URL ze zmiennych środowiskowych | Tak | `application.yml` z placeholderami `${DB_URL:...}`; dane logowania do bazy z `.env` (gitignored) dla compose i `bootRun` – §5 „Konfiguracja”. |
 | NFR-7 | Strukturalne logi (tworzenie linków, błędy) | Tak | Wbudowane structured logging w Spring Boot – luka #12. |
 | NFR-8 | `GET /actuator/health` | Tak | Wystawić tylko `health` (i ew. `info`). |
 | NFR-9 | Warstwy controller → service → repository, DTO ≠ encje | Tak | Rekordy Javy jako DTO. |
@@ -59,25 +59,30 @@ URL Shortener to aplikacja full-stack: jednostronicowy frontend (React + TypeScr
 | 16 | NFR-1 bez metody pomiaru. | Niski. | Jednorazowy pomiar w M3: metryka `http.server.requests` z Actuatora lub proste narzędzie obciążeniowe (np. `hey`, k6) – wynik zapisać w `docs/`. |
 | 17 | Niespójność schematu: tabela w README mówi `BIGSERIAL`, przykład changesetu używa `BIGINT` + `autoIncrement`. Unikalny indeks na `code` jest wymieniony osobno, choć `unique: true` już go tworzy. | Niski. | Zostać przy changesecie (`BIGINT autoIncrement` → w PostgreSQL kolumna identity) i encji z `GenerationType.IDENTITY`. Nie tworzyć drugiego indeksu – constraint `UNIQUE` wystarczy; nadać mu nazwę (`uq_short_url_code`). |
 | 18 | `includeAll` w changelogu głównym: kolejność zależy od sortowania nazw plików, a dokumentacja Liquibase odradza `includeAll` przy dłuższym życiu projektu. | Niski. | Zostać przy `includeAll` (jak w README) z prefiksami `001-`, `002-`… **albo** jawnie `include` każdy plik. Rekomendacja: jawne `include` – czytelniej dla początkującego. Decyzję wpisać do README. |
-| 19 | Brak informacji, jak frontend jest serwowany poza trybem dev (docker / build produkcyjny). Wdrożenie produkcyjne jest poza zakresem. | Niski. | MVP: tylko tryb dev (Vite + proxy). Opcjonalnie po MVP: obraz nginx z `dist/` i proxy `/api` + `/{code}` do backendu w docker-compose. **Uwaga (T-21):** za takim reverse proxy rate limiting (NFR-4) widzi IP proxy, więc wszyscy klienci dzielą jeden limit – razem z nginx trzeba ustawić `server.forward-headers-strategy` (zaufane proxy), a nie czytać `X-Forwarded-For` ręcznie. |
+| 19 | ~~Brak informacji, jak frontend jest serwowany poza trybem dev (docker / build produkcyjny).~~ | – | **Rozstrzygnięte (PR #33, README §10 „Całość w Dockerze”):** pełny lokalny stack w `docker-compose.yml` – `postgres` + `backend` + `frontend` (nginx z `dist/`). nginx to jedyne wejście (`127.0.0.1:8088`): serwuje frontend i przekazuje `/api/` oraz krótkie linki (i `/actuator/health`) do backendu, który nie jest publikowany na hoście. Nagłówki proxy: `Host $http_host` (zachowuje port widziany przez przeglądarkę) i **nadpisywany** `X-Forwarded-For $remote_addr`; backend ma `SERVER_FORWARD_HEADERS_STRATEGY=native`, więc rate limiting (NFR-4) liczy per IP klienta, a nie per IP nginx. Tryb dev (Vite + proxy) bez zmian. Wdrożenie produkcyjne nadal poza zakresem (README §13). |
 | 20 | Nie podano pakietu bazowego Javy ani `group` w Gradle (`.../urlshortener/`). | Niski. | Przyjęto `pl.zsz.urlshortener` (`group = pl.zsz`). Wpisać do README/CLAUDE.md. |
 | 21 | Brak `.gitignore` i `CLAUDE.md` w repo; katalog `.idea/` jest nieśledzony i łatwo go przypadkiem zacommitować. | Średni – śmieci w repo. | W pierwszym zadaniu dodać `.gitignore` (`.idea/`, `build/`, `.gradle/`, `node_modules/`, `dist/`, `.env`) i `CLAUDE.md`. |
 | 22 | Format dat nie jest jawnie opisany (przykłady pokazują ISO-8601 w UTC z `Z`). | Niski. | W DTO używać `Instant` – Jackson serializuje go jako ISO-8601 UTC; wyłączyć zapis dat jako timestampów, jeśli domyślnie włączony. |
+| 23 | CI (`ci.yml`) nie buduje obrazów Docker – zepsuty `Dockerfile` lub `nginx.conf` (np. nowa zależność, zmiana wersji Node) wyjdzie dopiero przy lokalnym `docker compose up --build`. | Niski–średni (stack Docker to tylko lokalne uruchomienie). | Opcjonalnie trzeci job CI: `docker compose build` (bez uruchamiania, z cache BuildKit). Do tego czasu przy zmianach w `Dockerfile`/`nginx.conf`/`.nvmrc` ręczna weryfikacja z `.claude/skills/docker-stack/SKILL.md`. |
 
 ## 4. Widok systemu
+
+Są dwa tryby uruchomienia (README §10). Backend, baza i kod frontendu są w obu te same – różni się tylko to, kto serwuje frontend i pod jakim adresem działają krótkie linki.
+
+**Tryb deweloperski** (baza w Dockerze, backend i frontend lokalnie, hot reload):
 
 ```mermaid
 flowchart LR
     U[Przeglądarka użytkownika]
     subgraph FE[Frontend]
-      V["Vite dev server :5173<br/>React + TS<br/>po MVP: nginx z dist/"]
+      V["Vite dev server :5173<br/>React + TS"]
     end
-    subgraph BE["Backend :8080 - Spring Boot"]
+    subgraph BE["Backend :8080 - Spring Boot (bootRun)"]
       API["/api/** - REST JSON"]
       R["GET /{code} - przekierowanie"]
       ACT["/actuator/health"]
     end
-    DB[("PostgreSQL 16<br/>tabela short_url<br/>schemat: Liquibase")]
+    DB[("PostgreSQL 16 (Docker, 127.0.0.1:5432)<br/>tabela short_url<br/>schemat: Liquibase")]
 
     U -- "UI: http://localhost:5173" --> V
     V -- "proxy /api/*" --> API
@@ -87,7 +92,34 @@ flowchart LR
     R -- "302 Location" --> U
 ```
 
-Kluczowa obserwacja: krótkie linki wskazują **bezpośrednio na backend** (`APP_BASE_URL=http://localhost:8080`), więc przekierowanie nie przechodzi przez frontend. Frontend rozmawia z backendem tylko przez `/api`.
+W dev krótkie linki wskazują **bezpośrednio na backend** (`APP_BASE_URL=http://localhost:8080`), więc przekierowanie nie przechodzi przez frontend. Frontend rozmawia z backendem tylko przez `/api`.
+
+**Całość w Dockerze** (`docker compose up -d --build`, jeden adres `http://localhost:8088`):
+
+```mermaid
+flowchart LR
+    U[Przeglądarka użytkownika]
+    subgraph DC["docker compose (sieć url-shortener_default)"]
+      N["frontend: nginx :80<br/>host: 127.0.0.1:8088<br/>pliki z dist/"]
+      subgraph BE["backend :8080 - Spring Boot (niepublikowany)"]
+        API["/api/** - REST JSON"]
+        R["GET /{code} - przekierowanie"]
+        ACT["/actuator/health"]
+      end
+      DB[("postgres :5432<br/>wolumen postgres-data")]
+    end
+
+    U -- "http://localhost:8088 (UI, /api, krótkie linki)" --> N
+    N -- "/, /assets/*, pliki z public/" --> U
+    N -- "proxy /api/*" --> API
+    N -- "proxy pozostałych ścieżek" --> R
+    N -- "proxy" --> ACT
+    API --> DB
+    R --> DB
+    R -- "302 Location (przez nginx)" --> U
+```
+
+W Dockerze nginx jest **jedynym wejściem**: UI, API i krótkie linki są pod jednym originem (`APP_BASE_URL=http://localhost:8088`), więc frontend woła względne `/api` tak samo jak w dev i nie potrzebuje CORS. Backend nie ma portu na hoście – dzięki temu nikt nie ominie nginx, który ustawia `X-Forwarded-For` (rate limiting, §5). Szczegóły: §11.
 
 ## 5. Backend
 
@@ -145,7 +177,7 @@ Gdy żądanie zawiera `alias`, `ShortUrlService.create(url, alias)` nie losuje k
 Limit dotyczy **tylko** tworzenia linków (`POST /api/urls`) – przekierowania i `GET /api/urls/{code}` nie są limitowane.
 
 1. `WebConfig.addInterceptors` rejestruje `RateLimitInterceptor` dla ścieżki `/api/urls`. Interceptor przepuszcza metody inne niż `POST` (np. preflight CORS `OPTIONS`).
-2. Kluczem jest `request.getRemoteAddr()` (adres połączenia TCP). Nagłówek `X-Forwarded-For` jest **ignorowany**, bo ustawia go klient i łatwo go podrobić.
+2. Kluczem jest `request.getRemoteAddr()`. Kod aplikacji nigdy nie czyta `X-Forwarded-For` sam, bo ustawia go klient i łatwo go podrobić. Domyślnie (dev, testy) `getRemoteAddr()` to adres połączenia TCP. W stacku Docker backend ma `SERVER_FORWARD_HEADERS_STRATEGY=native`: Tomcat (`RemoteIpValve`) podmienia `getRemoteAddr()` na IP z `X-Forwarded-For`, ale tylko gdy połączenie przyszło od zaufanego proxy (domyślnie adresy prywatne, czyli sieć Dockera). Bezpieczne, bo nginx ten nagłówek **nadpisuje** (`$remote_addr`, nie `$proxy_add_x_forwarded_for`), a backend nie jest publikowany na hoście.
 3. `RateLimiter.tryAcquire(ip)` – **okno stałe**: okno klucza zaczyna się przy jego pierwszym żądaniu i resetuje po upływie `window`. Licznik zwiększa `ConcurrentHashMap.compute`, które działa atomowo dla klucza, więc równoległe żądania z jednego IP nie gubią inkrementacji (licznik jest ograniczony do `limit + 1`, nie przepełni się). Zwraca pusty `Optional` albo czas do końca okna.
 4. Bez sprzątania mapa trzymałaby każde widziane IP – dlatego raz na okno (`AtomicReference` z terminem + `compareAndSet`, by sprzątał jeden wątek) usuwamy zakończone okna przez `values().removeIf(...)`.
 5. Przekroczenie → `RateLimitExceededException(retryAfter)` → `GlobalExceptionHandler` zwraca `429` `ProblemDetail` i `Retry-After` w pełnych sekundach (zaokrąglenie w górę, min. 1 – zaokrąglenie w dół kazałoby klientowi wrócić, gdy nadal jest zablokowany).
@@ -154,7 +186,8 @@ Limit dotyczy **tylko** tworzenia linków (`POST /api/urls`) – przekierowania 
 **Dlaczego interceptor, a nie filtr servletowy:** interceptor działa wewnątrz Spring MVC, więc rzucony wyjątek trafia do `@RestControllerAdvice` jak każdy inny błąd i dostaje ten sam format `ProblemDetail`. Filtr działa przed `DispatcherServlet` – musiałby sam składać odpowiedź JSON. **Dlaczego własny licznik, a nie Bucket4j:** kilkadziesiąt linii kodu bez nowej zależności i dobra okazja do nauki współbieżności; przy wielu instancjach i tak trzeba by zmienić podejście (§13).
 
 **Znane ograniczenia (świadome):**
-- Za reverse proxy `getRemoteAddr()` zwraca IP proxy i wszyscy klienci dzielą jeden limit. Rozwiązanie: `server.forward-headers-strategy` z zaufanym proxy (luka #19), nigdy ręczne czytanie surowego nagłówka.
+- Za reverse proxy bez `server.forward-headers-strategy` `getRemoteAddr()` zwraca IP proxy i wszyscy klienci dzielą jeden limit. W `docker-compose.yml` jest to już skonfigurowane (luka #19); każde nowe proxy przed backendem wymaga tego samego (zaufane proxy + nadpisywany nagłówek), nigdy ręcznego czytania surowego nagłówka.
+- Na Docker Desktop (Windows/macOS) wszystkie żądania z hosta przychodzą do nginx z jednego adresu bramki Dockera, więc lokalnie i tak wszyscy dzielą jeden limit – to oczekiwane.
 - Stan jest w pamięci jednej JVM: osobny dla każdej instancji i znika po restarcie.
 - Okno stałe przepuszcza do **2× limit** w krótkim czasie na granicy dwóch okien (koniec jednego + początek następnego).
 - Klient IPv6 zwykle ma całą pulę /64 i może zmieniać adres, dostając nowy limit.
@@ -240,7 +273,8 @@ management:
 
 - `open-in-view: false` – świadomie wyłączamy wzorzec, który ukrywa problemy z transakcjami.
 - `AppProperties` jest `@Validated`, więc błędna wartość `app.*` (np. `code.length` spoza 3–30) zatrzymuje start aplikacji zamiast psuć działanie później. `app.alias.reserved` nie ma zmiennej środowiskowej – to reguła produktu, a nie ustawienie środowiska. Limit NFR-4 ma zmienne (`APP_RATE_LIMIT_REQUESTS`, `APP_RATE_LIMIT_WINDOW`), bo jego właściwa wartość zależy od wdrożenia.
-- Domyślne hasło tylko dla lokalnego środowiska; w CI/Testcontainers dane przychodzą z kontenera (`@ServiceConnection`).
+- Domyślne `postgres`/`postgres` w `application.yml` to tylko awaryjna wartość dla `bootRun` bez `.env`; w CI/Testcontainers dane przychodzą z kontenera (`@ServiceConnection`).
+- **Sekrety i `.env`:** jedynym źródłem `DB_USER` i `DB_PASSWORD` jest plik `.env` w katalogu głównym (w `.gitignore`; w repo jest tylko szablon `.env.example` z pustymi wartościami). `docker compose` czyta cały plik i wymaga obu zmiennych bez wartości domyślnej (`${DB_PASSWORD:?...}`). `./gradlew bootRun` czyta z `../.env` **tylko te dwa klucze** (`tasks.named('bootRun')` w `backend/build.gradle`), żeby wartości dockerowe (np. `APP_BASE_URL` z portem 8088) nie zepsuły trybu dev; zmienna już ustawiona w środowisku (terminal, Run Configuration w IntelliJ) ma pierwszeństwo, a testy `.env` nie czytają. Obrazy Docker nie zawierają sekretów – `.dockerignore` wyklucza `.env*`, a wartości trafiają do kontenera jako zmienne środowiskowe w chwili startu.
 - Dokładne nazwy kluczy (szczególnie Liquibase i Actuator w Boot 4) zweryfikuj w dokumentacji Spring Boot 4 / w projekcie z start.spring.io.
 
 ### Routing: `GET /{code}` vs `/api/**` i `/actuator/**`
@@ -382,7 +416,7 @@ frontend/src/
 └── index.css
 ```
 
-- **Klient API**: cienka warstwa na `fetch` (bez axiosa). Funkcje zwracają typowane dane albo rzucają `ApiError` z polami z `ProblemDetail` (`status`, `title`, `detail`) oraz `retryAfterSeconds` (NFR-4: dodatnia liczba całkowita z nagłówka `Retry-After`; postać z datą HTTP i błędne wartości są ignorowane → `undefined`). Bazowa ścieżka względna `/api` – w dev obsłuży ją proxy Vite (`server.proxy['/api'] = 'http://localhost:8080'`).
+- **Klient API**: cienka warstwa na `fetch` (bez axiosa). Funkcje zwracają typowane dane albo rzucają `ApiError` z polami z `ProblemDetail` (`status`, `title`, `detail`) oraz `retryAfterSeconds` (NFR-4: dodatnia liczba całkowita z nagłówka `Retry-After`; postać z datą HTTP i błędne wartości są ignorowane → `undefined`). Bazowa ścieżka względna `/api` – w dev obsłuży ją proxy Vite (`server.proxy['/api'] = 'http://localhost:8080'`), a w stacku Docker nginx (`location /api/` → `backend:8080`); kod frontendu jest w obu trybach ten sam.
 - **Stan**: `useState` w `App` (`result`, `error`, `loading`) przekazywany propsami. Przy jednym ekranie Redux/Zustand/React Query to zbędna złożoność. FR-6 (wdrożone w T-20): mały hook `useRecentLinks` nad `localStorage` z obsługą błędów parsowania.
 - **Obsługa błędów**: dla błędu z `ProblemDetail` pokazujemy polski komunikat zależny od statusu (R-10; mapa w `utils/apiErrorMessage.ts`), a angielski `detail` z serwera jako uzupełnienie „Szczegóły”; źródło błędu rozpoznajemy po `ApiError.source` (`problem`/`client`); bez `ProblemDetail` klient (`ApiError`) rozróżnia: brak sieci (status 0) oraz `502`/`503`/`504` → „Serwer jest niedostępny, spróbuj ponownie”; inne `4xx`/`5xx` → „Wystąpił błąd serwera, spróbuj ponownie”; `2xx` o złym kształcie → „Nieoczekiwana odpowiedź serwera, spróbuj ponownie” (z prawdziwym statusem). `429` (NFR-4) rozpoznajemy po samym statusie, także bez `ProblemDetail`: „Za dużo prób. Spróbuj ponownie za N s.” (N z `retryAfterSeconds`), a bez nagłówka „Za dużo prób. Spróbuj ponownie za chwilę.”; nagłówek jest czytelny dla JS dzięki `exposedHeaders(Retry-After)` w CORS backendu. Błąd czyścimy przy kolejnym wysłaniu. Błędy pojedynczego pola pokazujemy przy tym polu (z fokusem; pola opcji najpierw rozwijają sekcję – patrz „Zwijane opcje”), bez globalnego alertu: `400`, w którym wszystkie `errors` dotyczą jednego pola (`alias` albo `expiresAt`), oraz `409` (alias zajęty – jedyne źródło `409` w backendzie; przy kolejnym konflikcie rozróżniać po `type`). Błąd URL-a albo kilku pól → globalny alert. FR-5: `expiresAt` z `datetime-local` (czas lokalny) wysyłamy jako `toISOString()`; walidacja klienta: przyszłość, ≤ `9999-12-31T23:59:59Z`, odrzucenie nieistniejących godzin przy zmianie czasu. Pusty alias nie trafia do żądania. Lista zarezerwowanych w `validateAlias.ts` to tylko podpowiedź – rozstrzyga backend.
 - **Zwijane opcje (T-23)**: pola „Własny alias” i „Wygasa” są w sekcji „Więcej opcji”, domyślnie zwiniętej – wzorzec disclosure WAI-ARIA: `<button type="button">` z `aria-expanded` i `aria-controls`, sekcja z atrybutem `hidden` (ukryte pola wypadają z kolejności Tab). Stan zwinięcia nie jest zapamiętywany; wartości zostają w stanie komponentu i są wysyłane także po zwinięciu, a nagłówek pokazuje wypełnione opcje, np. „Więcej opcji (alias, wygasa)”. Błąd walidacji klienta albo z API (`409` alias, `400` `alias`/`expiresAt`) rozwija sekcję i ustawia fokus na pierwszym błędnym polu; gdy zły jest też URL, fokus zostaje na URL (sekcja i tak się rozwija). Przy walidacji klienta `flushSync(() => setOptionsOpen(true))` przed `focus()`, bo ukrytego pola nie da się sfokusować; przy błędzie z API sekcję otwiera „dostosowanie stanu przy zmianie propsa” (`serverError`) w trakcie renderu, więc efekt fokusu widzi już widoczne pole.
@@ -397,12 +431,13 @@ frontend/src/
 | **NFR-2** schematy | Parsowanie `URI`, biała lista `http`/`https`, wymagany host. Odrzucamy `javascript:`, `data:`, `file:`, `ftp:`, adresy względne. Test parametryzowany z listą złośliwych wejść. |
 | **NFR-3** pętle | Host docelowy ≠ host `APP_BASE_URL` (case-insensitive; dla `localhost`/`127.0.0.1` porównanie z portem). Opcjonalna lista `app.blocked-hosts`. |
 | **CORS (NFR-5)** | `WebMvcConfigurer.addCorsMappings` tylko dla `/api/**`, originy z konfiguracji, metody `GET`, `POST`, `exposedHeaders(Retry-After)` (nagłówek spoza listy CORS-safelisted – bez tego JS nie odczyta go przy `429`). Bez `*` i bez `allowCredentials`. |
-| **Rate limiting (NFR-4, wdrożone w T-21)** | Interceptor MVC (`RateLimitInterceptor`) tylko na `POST /api/urls`, domyślnie 30 żądań/1 min/IP (`APP_RATE_LIMIT_REQUESTS`, `APP_RATE_LIMIT_WINDOW`), okno stałe w pamięci (`RateLimiter`). Przekroczenie → `RateLimitExceededException` → `429 Too Many Requests` jako ProblemDetail z `Retry-After` z `GlobalExceptionHandler` (interceptor, nie filtr, bo filtr działa przed `@RestControllerAdvice`). IP z `request.getRemoteAddr()`, `X-Forwarded-For` ignorowany; za reverse proxy potrzebne `server.forward-headers-strategy` (luka #19). Ograniczenia: stan jednej instancji, do 2× limit na granicy okna, rotacja adresów IPv6 – szczegóły w §5. |
+| **Rate limiting (NFR-4, wdrożone w T-21)** | Interceptor MVC (`RateLimitInterceptor`) tylko na `POST /api/urls`, domyślnie 30 żądań/1 min/IP (`APP_RATE_LIMIT_REQUESTS`, `APP_RATE_LIMIT_WINDOW`), okno stałe w pamięci (`RateLimiter`). Przekroczenie → `RateLimitExceededException` → `429 Too Many Requests` jako ProblemDetail z `Retry-After` z `GlobalExceptionHandler` (interceptor, nie filtr, bo filtr działa przed `@RestControllerAdvice`). IP z `request.getRemoteAddr()`, aplikacja nie czyta `X-Forwarded-For` sama. W stacku Docker skonfigurowane za nginx: nginx nadpisuje `X-Forwarded-For`, backend ma `SERVER_FORWARD_HEADERS_STRATEGY=native` (Tomcat ufa tylko adresom prywatnym) i nie jest publikowany na hoście – limit liczy się per IP klienta (luka #19). Ograniczenia: stan jednej instancji, do 2× limit na granicy okna, rotacja adresów IPv6 – szczegóły w §5. |
 | **Aliasy (FR-4)** | Słowa zarezerwowane (`app.alias.reserved`, porównanie bez wielkości liter) blokują aliasy udające ścieżki systemowe (`/admin`, `/api`, `/error`). Alias jest z definicji przewidywalny – to wybór użytkownika, nie wyciek. Odrzucony alias logujemy na `WARN`, bez URL-a. |
 | **Open redirect / phishing** | Skracacz z definicji przekierowuje gdziekolwiek – to „open redirect by design”. Realistycznie: (1) losowe, nieprzewidywalne kody; (2) blokada pętli i niebezpiecznych schematów; (3) rate limiting tworzenia linków (NFR-4, T-21) utrudnia masowe zakładanie linków; (4) ewentualnie lista zablokowanych domen w konfiguracji. Integracja z Google Safe Browsing czy strona pośrednia „Uwaga, opuszczasz serwis” – tylko jako rozszerzenie, poza zakresem edukacyjnego MVP. |
 | **Wyciek danych** | Nie zwracamy stack trace’ów w odpowiedziach; nie logujemy pełnych URL-i z query string (luka #12). |
 | **SQL injection** | Tylko Spring Data / parametryzowane JPQL – nigdy sklejania stringów. |
-| **Sekrety** | Hasła tylko w zmiennych środowiskowych; `.env` w `.gitignore`. |
+| **Sekrety** | Hasła tylko w zmiennych środowiskowych; `DB_USER`/`DB_PASSWORD` w `.env` (w `.gitignore`, w repo tylko `.env.example`). Compose wymaga ich bez wartości domyślnej (`${VAR:?}`). Bez sekretów w Dockerfile (`ENV`/`ARG`), `build.args` i obrazach (`.dockerignore` wyklucza `.env*`). `docker compose config` wypisuje hasła – do sprawdzania używać `--quiet`. |
+| **Ekspozycja sieciowa (Docker)** | Porty publikowane tylko na `127.0.0.1` (nginx `8088`, postgres `5432` dla trybu dev) – aplikacja niewidoczna w sieci lokalnej. Backend bez portu na hoście. Kontener backendu działa jako użytkownik `app` (nie root). |
 | **Actuator** | Wystawiony tylko `health`; bez szczegółów (`show-details: never` domyślnie). |
 
 ## 10. Testy
@@ -422,7 +457,7 @@ Piramida (od najliczniejszych):
    - nieistniejący kod → `404`; niepoprawny URL → `400`;
    - test współbieżności: N równoległych `GET /{code}` → `click_count = N`;
    - FR-4 (`CustomAliasIntegrationTest`): alias → `201` i przekierowanie, zajęty → `409` (także wyścig na `UNIQUE`), wielkość liter rozróżniana, zarezerwowany i niepoprawny → `400`;
-   - NFR-4 (`RateLimitIntegrationTest`, `app.rate-limit.requests=3`): `429` + `ProblemDetail` + `Retry-After`, nagłówek widoczny dla dozwolonego originu CORS, niepoprawne żądania też liczą się do limitu, osobny limit per IP, `X-Forwarded-For` ignorowany, przekierowania i szczegóły niezablokowane;
+   - NFR-4 (`RateLimitIntegrationTest`, `app.rate-limit.requests=3`): `429` + `ProblemDetail` + `Retry-After`, nagłówek widoczny dla dozwolonego originu CORS, niepoprawne żądania też liczą się do limitu, osobny limit per IP, `X-Forwarded-For` ignorowany (testy działają bez `server.forward-headers-strategy`; zachowanie za nginx sprawdza się ręcznie wg skilla `docker-stack`), przekierowania i szczegóły niezablokowane;
    - kontekst startuje z `ddl-auto=validate` (wykrywa rozjazd encja ↔ changeset).
    - Pozostałe testy wysyłają `POST` z `127.0.0.1` i współdzielą konteksty, więc `src/test/resources/config/application.yml` podnosi `app.rate-limit.requests` do `100000` – inaczej domyślne 30/min dawałoby przypadkowe `429`.
    - Kontener współdzielony przez testy (`@ServiceConnection` + statyczny kontener / `@TestConfiguration`), żeby nie startować Postgresa dla każdej klasy.
@@ -433,11 +468,30 @@ Pokrycie: JaCoCo z regułą ≥ 80% dla pakietu `service` (NFR-10), uruchamiane 
 
 ## 11. Infrastruktura lokalna i CI
 
-### docker-compose.yml (MVP)
+### docker-compose.yml (pełny lokalny stack, PR #33)
 
-- Jeden serwis `postgres` (obraz `postgres:16` – sprawdź aktualny tag `16.x` na Docker Hub), zmienne `POSTGRES_DB=urlshortener`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, port `5432:5432`, nazwany wolumen na dane, `healthcheck` z `pg_isready`.
+Jeden plik, trzy serwisy. Tryb dev używa z niego tylko `postgres` (`docker compose up -d postgres`), całość startuje przez `docker compose up -d --build`.
+
+| Serwis | Obraz / build | Porty | Healthcheck | Zależności |
+|--------|---------------|-------|-------------|------------|
+| `postgres` | `postgres:16`, `POSTGRES_DB=urlshortener`, `POSTGRES_USER`/`POSTGRES_PASSWORD` z `DB_USER`/`DB_PASSWORD` | `127.0.0.1:5432:5432` (tylko dla `bootRun` z hosta) | `pg_isready` | – |
+| `backend` | `build: ./backend` | **brak** (niepublikowany, tylko przez nginx) | `curl` na `/actuator/health` (`start_period: 60s`) | `postgres: service_healthy` |
+| `frontend` | `build: ./frontend` (nginx) | `127.0.0.1:${APP_PORT:-8088}:80` | `wget` na `/` | `backend: service_healthy` + `restart: true` |
+
+- **Sekrety:** `DB_USER` i `DB_PASSWORD` są wymagane z `.env` (`${DB_PASSWORD:?Set DB_PASSWORD in .env ...}`), bez wartości domyślnej – compose odmówi każdego polecenia (`up`, `ps`, `logs`, `down`), gdy ich brakuje. Postgres stosuje je tylko przy pierwszym starcie z pustym wolumenem.
+- **Zmienne backendu w compose:** `DB_URL=jdbc:postgresql://postgres:5432/urlshortener` (nazwa serwisu, nie `localhost`); `APP_BASE_URL` i `APP_CORS_ALLOWED_ORIGINS` = adres widziany z przeglądarki (`http://localhost:8088`, nie `http://backend:8080`) – z niego powstają krótkie linki i na nim działa blokada pętli NFR-3, więc musi pasować do `APP_PORT`; limity `APP_RATE_LIMIT_*` z `.env`; `SERVER_FORWARD_HEADERS_STRATEGY=native` (rate limiting za nginx, §5).
+- **`depends_on` z healthcheckami:** backend czeka na zdrową bazę, nginx na zdrowy backend. `restart: true` przy frontendzie, bo nginx rozwiązuje nazwę `backend` tylko przy starcie – po przebudowie backend może mieć nowe IP i bez restartu nginx zwracałby `502`.
+- **Brak `name:` w pliku:** nazwa projektu to nazwa katalogu (`url-shortener`), więc istniejący wolumen `url-shortener_postgres-data` z danymi z trybu dev jest używany dalej (`name:` zmieniłby nazwę wolumenu i dane by „zniknęły”).
+- Porty tylko na `127.0.0.1`, wszystkie serwisy `restart: unless-stopped`.
+
+### Obrazy Docker
+
+- **`backend/Dockerfile`** (multi-stage): `eclipse-temurin:21-jdk` → `./gradlew bootJar` z cache mount Gradle (bez testów – Testcontainers nie działa w trakcie budowania obrazu, testy robi CI) → `eclipse-temurin:21-jre`, użytkownik `app`, `ENTRYPOINT` w formie exec (Java jako PID 1 dostaje `SIGTERM`), `-XX:MaxRAMPercentage=75`.
+- **`frontend/Dockerfile`** (multi-stage): `node:26-alpine` (major zgodny z `frontend/.nvmrc`) → `npm ci && npm run build` (lint i testy w CI) → `nginx:1.29-alpine` z `dist/` i `nginx.conf`.
+- **`frontend/nginx.conf`:** `location = /` → `index.html` z `Cache-Control: no-cache`; `/assets/` (nazwy z hashem) → `max-age=31536000, immutable`; `/api/` → `proxy_pass http://backend:8080` (bez końcowego `/`, ścieżka bez zmian); `location /` → `try_files $uri @backend` (pliki z `public/`, a wszystko inne – krótkie kody, `/actuator/health` – do backendu). Nagłówki proxy: `Host $http_host` (zachowuje port `8088`; `$host` by go zgubił), `X-Forwarded-For $remote_addr` (nadpisany), `X-Forwarded-Proto`. Kolizję krótkiego kodu z plikiem statycznym wykluczają słowa zarezerwowane (`assets`, `favicon`, `index`, `robots`…) i regex kodu bez kropki – nowy plik w `public/` trzeba z nimi sprawdzić.
+- Tagi obrazów przypięte (major/minor), nigdy `latest`. Zasady, pułapki i kroki weryfikacji: `.claude/skills/docker-stack/SKILL.md`.
 - **Wersja Node.js:** wymagany zakres `^22.22.2 || ^24.15.0 || >=26.0.0` (pole `engines.node` w `frontend/package.json`). To część wspólna pól `engines` Vite 8, Vitest 5 i jsdom 31 (oraz ESLint 10) – starszy Node (np. 20) nie uruchomi narzędzi. Jedynym źródłem wersji dla ludzi i CI jest `frontend/.nvmrc` (obecnie `26`); `nvm use` / `fnm use` w katalogu `frontend/` wybierze właściwą wersję.
-- Backend i frontend uruchamiamy lokalnie (`./gradlew bootRun`, `npm run dev`) – zgodnie z README. Po MVP opcjonalnie serwisy `backend` (obraz z `bootBuildImage` lub Dockerfile) i `frontend` (nginx).
+- W trybie dev backend i frontend uruchamiamy lokalnie (`./gradlew bootRun`, `npm run dev`); `bootRun` bierze `DB_USER`/`DB_PASSWORD` z `.env` (§5 „Konfiguracja”).
 
 ### GitHub Actions (`.github/workflows/ci.yml`)
 
@@ -457,6 +511,8 @@ Wyzwalacze: `push` i `pull_request`. Dwa równoległe joby:
 
 Ochrona `main` (ustawienia GitHub, ręcznie): wymagane zielone oba joby i PR przed merge. Wersje akcji (`@v4` itd.) sprawdź w ich repozytoriach na GitHubie.
 
+CI nie buduje obrazów Docker (luka #23).
+
 ## 12. Decyzje architektoniczne (ADR-lite)
 
 | Decyzja | Alternatywy | Uzasadnienie |
@@ -473,7 +529,9 @@ Ochrona `main` (ustawienia GitHub, ręcznie): wymagane zielone oba joby i PR prz
 | Frontend: `useState` + `fetch` | Redux, React Query, axios | Jeden ekran, dwa wywołania API – brak potrzeby dodatkowych bibliotek. |
 | Proxy Vite w dev | CORS + bezpośrednie wywołania `:8080` | Same-origin w dev, brak problemów z CORS; CORS i tak skonfigurowany (NFR-5). |
 | Testcontainers z PostgreSQL | H2 w testach | Testy na tej samej bazie co lokalnie – brak różnic dialektów i Liquibase. |
-| Tylko `postgres` w docker-compose (MVP) | Pełny stack w compose | Szybszy cykl dev; pełny compose jako rozszerzenie. |
+| Pełny lokalny stack w jednym `docker-compose.yml` (postgres + backend + frontend), obok trybu dev z samą bazą (PR #33) | Tylko `postgres` w compose (stan MVP), osobny plik compose dla pełnego stacku | Uruchomienie całości jednym poleceniem bez Javy i Node na komputerze; tryb dev z hot reloadem zostaje (`docker compose up -d postgres`). Jeden plik = jedno źródło prawdy i ten sam wolumen danych. |
+| Frontend serwowany przez nginx w osobnym obrazie, nginx jako jedyne wejście (reverse proxy `/api` i krótkich linków) | Spring Boot serwujący `dist/` ze `static/` (jeden obraz) | Osobne obrazy odpowiadają osobnym katalogom i jobom CI (backend nie zależy od builda Node); jeden origin bez CORS, jak proxy Vite w dev. Koszt: konfiguracja nagłówków proxy dla rate limitingu (`X-Forwarded-For` + `forward-headers-strategy`). |
+| Sekrety DB tylko w `.env` (gitignored), wymagane przez compose bez wartości domyślnej; `bootRun` czyta z `.env` tylko `DB_USER`/`DB_PASSWORD` | Hasło na sztywno w compose, Docker secrets (`*_FILE`), wszystkie klucze `.env` w `bootRun` | Jedno źródło danych logowania dla obu trybów, nic wrażliwego w repo ani obrazach. Docker secrets to rozszerzenie (§13). Ograniczenie do dwóch kluczy chroni tryb dev przed wartościami dockerowymi (`APP_BASE_URL` z portem 8088). |
 | Rate limiting: własny licznik z oknem stałym w pamięci, w interceptorze MVC (T-21) | Bucket4j (token bucket), okno przesuwne, filtr servletowy, Redis | Brak nowej zależności, prosty kod do nauki współbieżności; interceptor daje wspólny `ProblemDetail` z `@RestControllerAdvice`. Wada okna stałego (do 2× limit na granicy) akceptowalna przy tej skali. |
 
 ## 13. Możliwe rozszerzenia
@@ -481,8 +539,10 @@ Ochrona `main` (ustawienia GitHub, ręcznie): wymagane zielone oba joby i PR prz
 | Rozszerzenie | Kiedy warto |
 |--------------|-------------|
 | FR-5 wygasanie, FR-6 lista lokalna, NFR-4 rate limiting | Zaraz po MVP (M4+ w planie). FR-4 (T-18), FR-5 (T-19), FR-6 (T-20) i NFR-4 (T-21) są już wdrożone. |
-| Rate limiting współdzielony (np. Bucket4j z magazynem w Redisie) lub okno przesuwne | Dopiero przy wielu instancjach backendu albo gdy skoki 2× limit na granicy okna staną się problemem. Za reverse proxy najpierw `server.forward-headers-strategy`. |
-| Pełny docker-compose (backend + frontend na nginx) | Gdy chcesz uruchamiać całość jednym poleceniem lub ćwiczyć Dockerfile. |
+| Rate limiting współdzielony (np. Bucket4j z magazynem w Redisie) lub okno przesuwne | Dopiero przy wielu instancjach backendu albo gdy skoki 2× limit na granicy okna staną się problemem. Każde nowe reverse proxy przed backendem wymaga `server.forward-headers-strategy` i nadpisywanego `X-Forwarded-For` (jak w compose). |
+| Budowanie obrazów Docker w CI (`docker compose build`) | Gdy zmiany w `Dockerfile`/`nginx.conf` zaczną się psuć niezauważenie (luka #23). |
+| Docker secrets (`POSTGRES_PASSWORD_FILE` + `spring.config.import=configtree:`) | Gdy hasło nie powinno być widoczne w `docker inspect`. |
+| Wdrożenie produkcyjne (HTTPS, rejestr obrazów, hosting) | Poza zakresem wg README §13; obecny compose to tylko lokalny pełny stack. |
 | Cache przekierowań (Caffeine in-process; Redis dopiero przy wielu instancjach) | Gdy pomiar NFR-1 pokaże problem – na tej skali raczej nie wystąpi. Uwaga: licznik nadal musi trafiać do bazy. |
 | Sprzątanie wygasłych linków (`@Scheduled`) | Po FR-5, gdy tabela zacznie rosnąć. |
 | Analityka kliknięć (tabela `click_event`: czas, referrer, user-agent) | Gdy „zaawansowana analityka” przestanie być poza zakresem. |
@@ -493,4 +553,4 @@ Ochrona `main` (ustawienia GitHub, ręcznie): wymagane zielone oba joby i PR prz
 
 ---
 
-_Wygenerowane przez agenta architect, 2026-12-03 (aktualizacja po T-21)._
+_Wygenerowane przez agenta architect, 2026-12-03 (aktualizacja po stacku Docker)._

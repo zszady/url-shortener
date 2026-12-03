@@ -11,6 +11,7 @@ import {
   INVALID_ALIAS_API_MESSAGE,
   INVALID_EXPIRES_AT_API_MESSAGE,
   INVALID_URL_API_MESSAGE,
+  RATE_LIMIT_MESSAGE,
   toDisplayError,
 } from './apiErrorMessage';
 
@@ -31,6 +32,27 @@ describe('toDisplayError', () => {
     [201, UNEXPECTED_RESPONSE_MESSAGE],
   ])('shows client-generated message for status %i without detail', (status, message) => {
     expect(toDisplayError(new ApiError(status, '', message, [], 'client'))).toEqual({ message });
+  });
+
+  it('maps a 429 with Retry-After to a message with the number of seconds', () => {
+    const error = new ApiError(429, 'Too Many Requests', 'Too many requests', [], 'problem', 59);
+
+    expect(toDisplayError(error)).toEqual({
+      message: 'Za dużo prób. Spróbuj ponownie za 59 s.',
+      detail: 'Too many requests',
+    });
+  });
+
+  it('maps a 429 without Retry-After to a generic rate limit message', () => {
+    const error = new ApiError(429, 'Too Many Requests', 'Too many requests', [], 'problem');
+
+    expect(toDisplayError(error)).toEqual({ message: RATE_LIMIT_MESSAGE, detail: 'Too many requests' });
+  });
+
+  it('maps a 429 without ProblemDetail to the rate limit message without a detail', () => {
+    const error = new ApiError(429, '', SERVER_ERROR_MESSAGE, [], 'client', 30);
+
+    expect(toDisplayError(error)).toEqual({ message: 'Za dużo prób. Spróbuj ponownie za 30 s.' });
   });
 
   it('maps a 400 with an alias field error to an alias message', () => {

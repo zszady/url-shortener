@@ -47,6 +47,8 @@ export class ApiError extends Error {
   readonly detail: string;
   readonly errors: FieldError[];
   readonly source: ApiErrorSource;
+  /** Positive whole seconds from the `Retry-After` header; undefined when missing or not a valid number. */
+  readonly retryAfterSeconds?: number;
 
   constructor(
     status: number,
@@ -54,6 +56,7 @@ export class ApiError extends Error {
     detail: string,
     errors: FieldError[],
     source: ApiErrorSource,
+    retryAfterSeconds?: number,
   ) {
     super(detail);
     this.name = 'ApiError';
@@ -62,6 +65,7 @@ export class ApiError extends Error {
     this.detail = detail;
     this.errors = errors;
     this.source = source;
+    this.retryAfterSeconds = retryAfterSeconds;
   }
 }
 
@@ -107,7 +111,7 @@ async function request(path: string, init: RequestInit): Promise<{ status: numbe
 
   const body = await readJson(response);
   if (!response.ok) {
-    throw toApiError(response.status, body);
+    throw toApiError(response.status, body, parseRetryAfter(response.headers.get('Retry-After')));
   }
   return { status: response.status, body };
 }
@@ -124,16 +128,26 @@ async function readJson(response: Response): Promise<unknown> {
   }
 }
 
-function toApiError(status: number, body: unknown): ApiError {
+/** Only the delay-seconds form is supported; the HTTP-date form (which our backend does not send) is ignored. */
+function parseRetryAfter(value: string | null): number | undefined {
+  const trimmed = value?.trim() ?? '';
+  if (!/^\d+$/.test(trimmed)) {
+    return undefined;
+  }
+  const seconds = Number(trimmed);
+  return seconds > 0 ? seconds : undefined;
+}
+
+function toApiError(status: number, body: unknown, retryAfterSeconds: number | undefined): ApiError {
   if (!isRecord(body) || typeof body.detail !== 'string' || body.detail.trim() === '') {
     // Not a ProblemDetail, e.g. HTML from the Vite proxy when the backend is down.
     return UNAVAILABLE_STATUSES.includes(status)
       ? unavailableError(status)
-      : new ApiError(status, '', SERVER_ERROR_MESSAGE, [], 'client');
+      : new ApiError(status, '', SERVER_ERROR_MESSAGE, [], 'client', retryAfterSeconds);
   }
   const title = typeof body.title === 'string' ? body.title : '';
   const errors = Array.isArray(body.errors) ? body.errors.filter(isFieldError) : [];
-  return new ApiError(status, title, body.detail, errors, 'problem');
+  return new ApiError(status, title, body.detail, errors, 'problem', retryAfterSeconds);
 }
 
 function unavailableError(status: number): ApiError {

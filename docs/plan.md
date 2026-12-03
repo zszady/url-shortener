@@ -319,8 +319,9 @@
 - **Kroki:** filtr dla `POST /api/urls` (Bucket4j – sprawdź aktualny artefakt – lub prosta implementacja okna czasowego), limit z konfiguracji (domyślnie 30/min/IP); `429` jako ProblemDetail z `Retry-After`; frontend wyświetla komunikat.
 - **Pliki:** `config/RateLimitFilter.java` (lub `filter/`), `AppProperties`, `GlobalExceptionHandler`, testy.
 - **Definition of Done:**
-  - [ ] 31. żądanie w ciągu minuty z jednego IP → `429`
-  - [ ] `GET /{code}` nie jest limitowany
+  - [x] 31. żądanie w ciągu minuty z jednego IP → `429`
+  - [x] `GET /{code}` nie jest limitowany
+  - [x] Po `429` UI pokazuje komunikat z czasem z `Retry-After` (ręcznie)
 - **Testy:** integracyjne/`MockMvc` z małym limitem z konfiguracji testowej.
 - **Zależności:** T-17
 - **Do nauki:** algorytm token bucket; dlaczego nie ufać ślepo `X-Forwarded-For`.

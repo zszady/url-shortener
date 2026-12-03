@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
+import java.time.Duration;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -69,6 +70,20 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 	ProblemDetail handleCodeGeneration(CodeGenerationException e) {
 		return ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE,
 				"Could not generate a unique code, please try again");
+	}
+
+	@ExceptionHandler(RateLimitExceededException.class)
+	ResponseEntity<ProblemDetail> handleRateLimitExceeded(RateLimitExceededException e) {
+		return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+				.header(HttpHeaders.RETRY_AFTER, String.valueOf(toWholeSecondsRoundedUp(e.getRetryAfter())))
+				.body(ProblemDetail.forStatusAndDetail(HttpStatus.TOO_MANY_REQUESTS,
+						"Too many requests, please try again later"));
+	}
+
+	// Retry-After takes whole seconds; rounding down could tell the client to retry while still blocked.
+	static long toWholeSecondsRoundedUp(Duration duration) {
+		long seconds = duration.toSeconds() + (duration.toNanosPart() > 0 ? 1 : 0);
+		return Math.max(1, seconds);
 	}
 
 	@ExceptionHandler(Exception.class)

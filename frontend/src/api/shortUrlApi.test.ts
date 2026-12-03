@@ -183,6 +183,46 @@ describe('createShortUrl', () => {
     expect(error.source).toBe('problem');
   });
 
+  it('reads Retry-After from a 429 ProblemDetail response', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(
+        JSON.stringify({ title: 'Too Many Requests', status: 429, detail: 'Too many requests, please try again later' }),
+        { status: 429, headers: { 'Content-Type': 'application/problem+json', 'Retry-After': '59' } },
+      ),
+    );
+
+    const error = await catchApiError(createShortUrl({ url: 'https://example.com' }));
+
+    expect(error.status).toBe(429);
+    expect(error.source).toBe('problem');
+    expect(error.detail).toBe('Too many requests, please try again later');
+    expect(error.retryAfterSeconds).toBe(59);
+  });
+
+  it('leaves retryAfterSeconds undefined when Retry-After is missing', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(problem(429, 'Too Many Requests', 'Too many requests'));
+
+    const error = await catchApiError(createShortUrl({ url: 'https://example.com' }));
+
+    expect(error.retryAfterSeconds).toBeUndefined();
+  });
+
+  it.each(['0', '-5', '1.5', 'abc', '', 'Wed, 21 Oct 2026 07:28:00 GMT'])(
+    'ignores an invalid Retry-After value %j',
+    async (value) => {
+      vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+        new Response(JSON.stringify({ status: 429, detail: 'Too many requests' }), {
+          status: 429,
+          headers: { 'Content-Type': 'application/problem+json', 'Retry-After': value },
+        }),
+      );
+
+      const error = await catchApiError(createShortUrl({ url: 'https://example.com' }));
+
+      expect(error.retryAfterSeconds).toBeUndefined();
+    },
+  );
+
   it('throws ApiError with a generic server error message when the error JSON is malformed', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(
       new Response('{broken', { status: 500, headers: { 'Content-Type': 'application/problem+json' } }),

@@ -22,6 +22,7 @@ import pl.zsz.urlshortener.model.ShortUrl;
 import pl.zsz.urlshortener.repository.ShortUrlRepository;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
@@ -54,7 +55,8 @@ class ShortUrlServiceTest {
 	void setUp() {
 		AppProperties properties = new AppProperties("https://sho.rt/",
 				new AppProperties.Code(7), new AppProperties.Cors(List.of()),
-				new AppProperties.Alias(List.of("api", "Admin")));
+				new AppProperties.Alias(List.of("api", "Admin")),
+				new AppProperties.RateLimit(30, Duration.ofMinutes(1)));
 		service = new ShortUrlService(repository, codeGenerator, new UrlPolicy(properties), properties,
 				Clock.fixed(NOW, ZoneOffset.UTC));
 	}

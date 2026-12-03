@@ -1,6 +1,8 @@
 package pl.zsz.urlshortener.exception;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.core.MethodParameter;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -14,11 +16,23 @@ import org.springframework.web.context.request.ServletWebRequest;
 import pl.zsz.urlshortener.controller.ShortUrlApiController;
 import pl.zsz.urlshortener.dto.CreateShortUrlRequest;
 
+import java.time.Duration;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 class GlobalExceptionHandlerTest {
 
 	private final GlobalExceptionHandler handler = new GlobalExceptionHandler();
+
+	@ParameterizedTest
+	@CsvSource({"PT60S, 60", "PT59.001S, 60", "PT0.2S, 1", "PT0S, 1"})
+	void shouldRoundRetryAfterUpToWholeSeconds(Duration retryAfter, long expectedSeconds) {
+		ResponseEntity<ProblemDetail> response = handler.handleRateLimitExceeded(
+				new RateLimitExceededException(retryAfter));
+
+		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS);
+		assertThat(response.getHeaders().getFirst(HttpHeaders.RETRY_AFTER)).isEqualTo(String.valueOf(expectedSeconds));
+	}
 
 	@Test
 	void shouldNotUseAliasDetailWhenThereAreNoFieldErrors() throws Exception {

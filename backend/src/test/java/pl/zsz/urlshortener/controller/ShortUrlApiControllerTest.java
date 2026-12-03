@@ -6,10 +6,12 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import pl.zsz.urlshortener.config.AppProperties;
+import pl.zsz.urlshortener.config.ClockConfig;
 import pl.zsz.urlshortener.dto.ShortUrlDetailsResponse;
 import pl.zsz.urlshortener.dto.ShortUrlResponse;
 import pl.zsz.urlshortener.exception.AliasAlreadyExistsException;
@@ -41,6 +43,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @WebMvcTest(ShortUrlApiController.class)
 // WebConfig (CORS) is part of the MVC slice and needs AppProperties, which the slice does not scan.
 @EnableConfigurationProperties(AppProperties.class)
+// RateLimitInterceptor (registered by WebConfig) needs a Clock, which lives in a plain @Configuration.
+@Import(ClockConfig.class)
 class ShortUrlApiControllerTest {
 
 	@Autowired

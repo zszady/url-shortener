@@ -1,0 +1,7 @@
+# Test-only overrides. Spring Boot loads classpath:/config/application.yml on top of classpath:/application.yml,
+# so only the keys below change and everything else comes from src/main/resources/application.yml.
+app:
+  rate-limit:
+    # All test classes share cached contexts and send POSTs from 127.0.0.1, so the default 30/min would make
+    # unrelated tests fail with 429. RateLimitIntegrationTest sets its own small limit.
+    requests: 100000

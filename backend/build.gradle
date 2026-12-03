@@ -77,3 +77,25 @@ tasks.named('jacocoTestCoverageVerification') {
 tasks.named('check') {
 	dependsOn tasks.named('jacocoTestCoverageVerification')
 }
+
+// bootRun uses the same database credentials as docker compose: DB_USER and DB_PASSWORD from ../.env.
+// Only these two keys, so Docker-only values (APP_BASE_URL with port 8088) do not leak into the dev mode.
+// A variable already set in the environment (terminal, IntelliJ Run Configuration) wins. Tests are not affected.
+tasks.named('bootRun') {
+	doFirst {
+		def envFile = file('../.env')
+		if (!envFile.exists()) {
+			return
+		}
+		envFile.readLines().each { line ->
+			def matcher = line.trim() =~ /^(DB_USER|DB_PASSWORD)=(.*)$/
+			if (matcher.matches()) {
+				def key = matcher.group(1)
+				def value = matcher.group(2).trim()
+				if (value && !System.getenv(key)) {
+					environment(key, value)
+				}
+			}
+		}
+	}
+}

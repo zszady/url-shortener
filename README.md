@@ -285,16 +285,20 @@ databaseChangeLog:
 │   ├── build.gradle
 │   ├── settings.gradle
 │   ├── gradlew / gradlew.bat
-│   └── gradle/wrapper/
+│   ├── gradle/wrapper/
+│   └── Dockerfile          # obraz backendu (JDK build → JRE runtime)
 ├── frontend/
 │   ├── src/
 │   │   ├── components/
 │   │   ├── api/            # klient HTTP
 │   │   └── App.tsx
 │   ├── package.json
-│   └── vite.config.ts
+│   ├── vite.config.ts
+│   ├── Dockerfile          # obraz frontendu (npm build → nginx)
+│   └── nginx.conf          # serwuje dist/, przekazuje /api i krótkie linki do backendu
 ├── docs/                   # architektura, plan, pomiary i przeglądy (performance, security-review, accessibility)
-├── docker-compose.yml
+├── docker-compose.yml      # postgres + backend + frontend; sekrety z .env
+├── .env.example            # szablon zmiennych (skopiuj do .env, którego nie commitujemy)
 ├── .github/workflows/ci.yml
 ├── CLAUDE.md               # instrukcje dla agenta AI
 └── README.md
@@ -307,7 +311,49 @@ databaseChangeLog:
 - Node.js `^22.22.2 || ^24.15.0 || >=26` (wersja w `frontend/.nvmrc`)
 - Docker + Docker Compose
 
-### Kroki
+Są dwa tryby:
+- **Całość w Dockerze**: jedno polecenie, bez Javy i Node na komputerze. Dobre do uruchomienia i pokazania aplikacji.
+- **Tryb deweloperski**: w Dockerze jest tylko baza, a backend i frontend działają lokalnie z hot reloadem. Dobre do pisania kodu.
+
+Oba tryby biorą dane logowania do bazy (`DB_USER`, `DB_PASSWORD`) z pliku `.env`, więc zacznij od niego. `docker compose` czyta cały plik, a `bootRun` tylko te dwie zmienne.
+
+### Plik `.env` (raz, przed pierwszym uruchomieniem)
+```bash
+cp .env.example .env        # Windows PowerShell: Copy-Item .env.example .env
+```
+Otwórz `.env` i uzupełnij puste wartości:
+
+| Zmienna | Co wpisać |
+|---|---|
+| `DB_USER` | nazwa użytkownika bazy, np. `urlshortener` |
+| `DB_PASSWORD` | hasło do bazy; wygeneruj losowe: `openssl rand -base64 24` albo w PowerShell `[Convert]::ToBase64String((1..24 \| ForEach-Object { Get-Random -Maximum 256 }))` |
+| `APP_PORT`, `APP_BASE_URL` | port i adres aplikacji w Dockerze; domyślnie `8088` i `http://localhost:8088`, muszą do siebie pasować |
+| `APP_RATE_LIMIT_REQUESTS`, `APP_RATE_LIMIT_WINDOW` | limit tworzenia linków (NFR-4), domyślnie `30` na `1m` |
+
+Zasady:
+- `.env` zawiera hasło, dlatego jest w `.gitignore` i **nigdy go nie commitujemy**. W repo jest tylko `.env.example` z pustym hasłem.
+- `docker compose` czyta `.env` sam. Bez `DB_USER` i `DB_PASSWORD` odmówi startu z komunikatem `Set DB_PASSWORD in .env`. Dotyczy to każdego polecenia `docker compose` (`up`, `ps`, `logs`, `down`).
+- Postgres ustawia użytkownika i hasło tylko przy **pierwszym** starcie, gdy wolumen z danymi jest pusty. Jeśli baza powstała wcześniej z `postgres`/`postgres` (domyślne wartości sprzed `.env`), wpisz w `.env` właśnie te dane albo usuń wolumen: `docker compose down -v` (**kasuje wszystkie zapisane linki**).
+- Nie wklejaj nigdzie wyniku `docker compose config`, bo pokazuje hasła. Do sprawdzenia pliku używaj `docker compose config --quiet`.
+
+### Całość w Dockerze
+```bash
+docker compose up -d --build       # buduje obrazy i uruchamia postgres, backend i frontend (nginx)
+docker compose ps                  # wszystkie trzy: "running (healthy)"; pierwszy start trwa ~1–2 min
+```
+Aplikacja działa pod **http://localhost:8088**: interfejs, API (`/api/...`) i krótkie linki (`http://localhost:8088/{code}`) pod jednym adresem. nginx serwuje zbudowany frontend i przekazuje `/api` oraz krótkie linki do backendu. Backend nie jest dostępny bezpośrednio z hosta.
+
+| Polecenie | Do czego |
+|---|---|
+| `docker compose up -d --build` | start albo przebudowa po zmianie kodu (bez `--build` zostanie stary obraz) |
+| `docker compose logs -f backend` | logi backendu (np. przy `502 Bad Gateway` z nginx) |
+| `docker compose stop` | zatrzymanie, dane zostają |
+| `docker compose down` | usunięcie kontenerów, dane zostają w wolumenie `postgres-data` |
+| `docker compose down -v` | usunięcie kontenerów **i danych** |
+
+Zmiana wartości w `.env` (np. limitu) wymaga `docker compose up -d`, żeby kontener dostał nowe zmienne. W IntelliJ możesz też uruchomić całość ikoną ▶ obok `services:` w `docker-compose.yml`.
+
+### Tryb deweloperski
 ```bash
 # 1. Baza danych (status "healthy" w: docker compose ps)
 docker compose up -d postgres
@@ -326,6 +372,8 @@ Frontend w trybie dev przekazuje `/api` do `http://localhost:8080` (proxy Vite).
 
 Ustawienie zmiennej w PowerShell przed `bootRun`: `$env:APP_BASE_URL = "http://localhost:8081"`, w bashu: `APP_BASE_URL=http://localhost:8081 ./gradlew bootRun`.
 
+`bootRun` bierze `DB_USER` i `DB_PASSWORD` z `.env` (fragment `tasks.named('bootRun')` w `backend/build.gradle`), więc łączy się z bazą z tymi samymi danymi co compose. Pozostałe wartości z `.env` (np. `APP_BASE_URL` z portem 8088) dotyczą tylko Dockera i do `bootRun` nie trafiają. Zmienna ustawiona w terminalu albo w Run Configuration w IntelliJ ma pierwszeństwo przed `.env`. Bez `.env` `bootRun` używa domyślnych `postgres`/`postgres`. Uruchomienie aplikacji przyciskiem ▶ na klasie `main` w IntelliJ (bez Gradle) **nie czyta** `.env`: wpisz wtedy `DB_USER` i `DB_PASSWORD` w Run Configuration (pole *Environment variables*).
+
 ### Zmienne środowiskowe
 
 | Zmienna            | Domyślnie                                      | Opis                      |
@@ -338,6 +386,9 @@ Ustawienie zmiennej w PowerShell przed `bootRun`: `$env:APP_BASE_URL = "http://l
 | `APP_RATE_LIMIT_REQUESTS` | `30`                                       | Ile linków można utworzyć z jednego IP w jednym oknie (NFR-4) |
 | `APP_RATE_LIMIT_WINDOW` | `1m`                                         | Długość okna limitu (format `Duration` Springa, np. `30s`, `1m`) |
 | `SPRING_PROFILES_ACTIVE` | (brak)                                      | `prod` włącza logi JSON (format logstash); bez profilu logi są czytelne |
+| `APP_PORT`         | `8088`                                         | Tylko Docker: port na hoście, pod którym nginx wystawia całą aplikację |
+
+Domyślne wartości z tabeli dotyczą `bootRun`. W `docker-compose.yml` `DB_USER` i `DB_PASSWORD` **nie mają** wartości domyślnych (muszą być w `.env`), `DB_URL` wskazuje na serwis `postgres`, `APP_BASE_URL` i `APP_CORS_ALLOWED_ORIGINS` to `http://localhost:8088`, a `SERVER_FORWARD_HEADERS_STRATEGY=native` pozwala backendowi poznać IP klienta zza nginx (rate limiting, NFR-4).
 
 ## 11. Testy
 

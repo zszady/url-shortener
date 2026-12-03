@@ -10,7 +10,7 @@ Instrukcje dla Claude Code w tym repozytorium. Projekt: **URL Shortener**, czyli
 - `.claude/agents/backend-developer.md` – agent realizujący zadania backendowe z planu. Zadania backendu deleguj do niego.
 - `.claude/agents/frontend-developer.md` – agent realizujący zadania frontendowe z planu (T-04, T-12…T-14, T-20). Zadania frontendu deleguj do niego.
 - `.claude/agents/code-reviewer.md` – agent do review zmian (backend i frontend) przed commitem. Tylko czyta i raportuje, niczego nie poprawia.
-- `.claude/skills/` – skille backendu: `backend-task` (przepływ zadania, wywołanie `/backend-task T-06`), `spring-rest-endpoint`, `liquibase-changeset`, `jpa-hibernate`, `backend-testing`. Skille frontendu: `frontend-task` (`/frontend-task T-12`), `react-frontend`, `frontend-testing`.
+- `.claude/skills/` – skille backendu: `backend-task` (przepływ zadania, wywołanie `/backend-task T-06`), `spring-rest-endpoint`, `liquibase-changeset`, `jpa-hibernate`, `backend-testing`. Skille frontendu: `frontend-task` (`/frontend-task T-12`), `react-frontend`, `frontend-testing`. Docker: `docker-stack` (Dockerfile, nginx, docker-compose całego stacku, sekrety w `.env`).
 
 ## Stack
 - Backend: Java 21, Spring Boot 4.x, Gradle (**Groovy DSL**) z wrapperem, katalog `backend/`.
@@ -22,7 +22,9 @@ Instrukcje dla Claude Code w tym repozytorium. Projekt: **URL Shortener**, czyli
 
 ## Komendy
 ```bash
-docker compose up -d postgres          # baza danych
+cp .env.example .env                   # raz: uzupełnij DB_USER i DB_PASSWORD (nie commitujemy .env)
+docker compose up -d --build           # całość w Dockerze: http://localhost:8088
+docker compose up -d postgres          # tylko baza (tryb dev)
 cd backend && ./gradlew bootRun        # backend na :8080
 cd backend && ./gradlew test           # testy backendu (Testcontainers wymaga Dockera)
 cd backend && ./gradlew build          # pełny build z testami

@@ -2,7 +2,9 @@
 
 > Plan oparty na `README.md` i `docs/architecture.md`. Każde zadanie = jeden branch i jeden PR (0,5–2 dni pracy). Odhaczaj checkboxy w miarę postępów – agent architect zachowa je przy aktualizacji.
 
-**Stan wyjściowy (2026-11-30):** w repo jest tylko `README.md`. Brak `.gitignore`, `CLAUDE.md`, kodu backendu i frontendu, docker-compose i CI. Zaczynamy od M0.
+**Stan wyjściowy (2026-11-30):** w repo był tylko `README.md`. Brak `.gitignore`, `CLAUDE.md`, kodu backendu i frontendu, docker-compose i CI. Zaczynamy od M0.
+
+**Stan obecny (2026-12-03):** wszystkie zadania T-01…T-24 są zrealizowane.
 
 **Zasady pracy z branchami:**
 - Branch od aktualnego `main`, nazwa jak w zadaniu, małe commity z opisowymi wiadomościami.
@@ -38,6 +40,7 @@
   - [x] Dane przetrwają `docker compose down` + `up` (wolumen)
 - **Testy:** ręczna weryfikacja połączenia.
 - **Zależności:**
+- **Uwaga (T-24):** compose rozszerzono o backend i frontend. Domyślne hasło zastąpiły wymagane `DB_USER`/`DB_PASSWORD` z `.env`, a port to teraz `127.0.0.1:5432`. Aktualny opis jest w T-24 i README §10.
 
 #### T-03: Szkielet backendu
 - **Branch:** `chore/backend-skeleton`
@@ -362,6 +365,24 @@
 - **Testy:** RTL: domyślnie zwinięte, rozwijanie myszą i klawiaturą, Tab pomija ukryte pola, auto-rozwinięcie przy błędzie klienta i API, wysyłka po zwinięciu.
 - **Zależności:** T-18, T-19
 - **Do nauki:** wzorzec disclosure (WAI-ARIA APG); atrybut `hidden` a kolejność Tab; `flushSync` i „dostosowanie stanu przy zmianie propsa” w React.
+
+#### T-24: Pełny stack w Dockerze
+- **Branch:** `chore/docker-stack` (zrealizowane w PR #33, poza pierwotnym planem)
+- **Kroki:**
+  1. `backend/Dockerfile` (JDK → `bootJar` → JRE, użytkownik bez roota) i `frontend/Dockerfile` (`npm ci && npm run build` → nginx), oba z `.dockerignore` wykluczającym `.env`.
+  2. `frontend/nginx.conf`: serwuje `dist/`, przekazuje `/api` i krótkie linki do backendu, `Host $http_host`, nadpisywany `X-Forwarded-For`.
+  3. `docker-compose.yml`: serwisy `backend` i `frontend` z healthcheckami, porty na `127.0.0.1`, backend bez portu na hoście, `SERVER_FORWARD_HEADERS_STRATEGY=native`; `DB_USER`/`DB_PASSWORD` wymagane z `.env`.
+  4. `.env.example`, `bootRun` czyta `DB_USER`/`DB_PASSWORD` z `.env`, README §10, skill `docker-stack`.
+- **Pliki:** `backend/Dockerfile`, `frontend/Dockerfile`, `frontend/nginx.conf`, `*/.dockerignore`, `docker-compose.yml`, `.env.example`, `backend/build.gradle`, `README.md`, `CLAUDE.md`, `.claude/skills/docker-stack/SKILL.md`.
+- **Definition of Done:**
+  - [x] `docker compose up -d --build` uruchamia trzy serwisy w stanie `healthy`, aplikacja działa pod `http://localhost:8088`
+  - [x] Bez `DB_USER`/`DB_PASSWORD` compose odmawia startu; w obrazach nie ma sekretów
+  - [x] Przez nginx: UI, `POST /api/urls` → `201`, `GET /{code}` → `302`, NFR-3 → `400`
+  - [x] Rate limiting liczy per IP klienta za nginx; podrobiony `X-Forwarded-For` nie omija limitu
+  - [x] `bootRun` łączy się z bazą danymi z `.env`; `./gradlew build` zielony
+- **Testy:** ręczne według skilla `docker-stack` (sekcja „Weryfikacja”); CI nie buduje obrazów (luka #23 w `docs/architecture.md`).
+- **Zależności:** T-02, T-21
+- **Do nauki:** multi-stage build; reverse proxy i nagłówki `X-Forwarded-*`; sekrety w zmiennych środowiskowych zamiast w obrazie i repo.
 
 ---
 

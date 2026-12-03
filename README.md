@@ -275,7 +275,7 @@ databaseChangeLog:
 │   │   ├── repository/
 │   │   ├── model/          # encje JPA
 │   │   ├── dto/            # rekordy API + walidator URL (dto/validation)
-│   │   ├── config/         # AppProperties, CORS, Clock
+│   │   ├── config/         # AppProperties, CORS, Clock, RateLimiter + RateLimitInterceptor
 │   │   └── exception/      # globalny handler błędów
 │   ├── src/main/resources/
 │   │   ├── application.yml
@@ -307,9 +307,9 @@ databaseChangeLog:
 ## 10. Uruchomienie lokalne
 
 ### Wymagania
-- Java 21+
-- Node.js `^22.22.2 || ^24.15.0 || >=26` (wersja w `frontend/.nvmrc`)
-- Docker + Docker Compose
+- Docker + Docker Compose (oba tryby)
+- Java 21+ (tylko tryb deweloperski)
+- Node.js `^22.22.2 || ^24.15.0 || >=26`, wersja w `frontend/.nvmrc` (tylko tryb deweloperski)
 
 Są dwa tryby:
 - **Całość w Dockerze**: jedno polecenie, bez Javy i Node na komputerze. Dobre do uruchomienia i pokazania aplikacji.
@@ -442,5 +442,6 @@ Decyzje doprecyzowujące wymagania. Uzasadnienia są w `docs/architecture.md`, s
 | R-9 | Pakiet bazowy | `pl.zsz.urlshortener`. |
 | R-10 | Język komunikatów API | Pole `detail` w ProblemDetail jest **po angielsku**. Teksty interfejsu (przyciski, etykiety, komunikaty frontendu) zostają po polsku. |
 | R-11 | Changelog główny Liquibase | Jawne `include` każdego pliku z `changes/` w kolejności prefiksów, bez `includeAll`. Nowy changeset dopisujemy na końcu listy w `db.changelog-master.yaml`. |
+| R-12 | Uruchomienie całości w Dockerze | Pełny lokalny stack w jednym `docker-compose.yml`: `postgres` + `backend` + `frontend` (nginx z `dist/`). nginx to jedyne wejście (`127.0.0.1:8088`) i przekazuje `/api` oraz krótkie linki do backendu, który nie ma portu na hoście. `DB_USER` i `DB_PASSWORD` są tylko w `.env` (nie commitujemy), bez wartości domyślnych w compose. To nie jest wdrożenie produkcyjne (§13). |
 
 ---

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import { flushSync } from 'react-dom';
 import type { CreateShortUrlRequest } from '../api/shortUrlApi';
 import type { DisplayError, FormField } from '../utils/apiErrorMessage';
 import { validateAlias } from '../utils/validateAlias';
@@ -22,6 +23,11 @@ const ALIAS_ERROR_ID = 'alias-input-error';
 const EXPIRES_INPUT_ID = 'expires-at-input';
 const EXPIRES_HINT_ID = 'expires-at-input-hint';
 const EXPIRES_ERROR_ID = 'expires-at-input-error';
+const OPTIONS_ID = 'shorten-form-options';
+
+function isOptionsField(error: DisplayError | null): boolean {
+  return error?.field === 'alias' || error?.field === 'expiresAt';
+}
 
 export function ShortenForm({ loading, onSubmit, serverError = null, onFieldChange }: ShortenFormProps) {
   const [value, setValue] = useState('');
@@ -35,6 +41,17 @@ export function ShortenForm({ loading, onSubmit, serverError = null, onFieldChan
   // `min` is only a picker hint; it is refreshed on focus so it does not go stale while the page is open.
   const [minExpiresAt, setMinExpiresAt] = useState(() => toDateTimeLocalValue(Date.now()));
   const expiresAtRef = useRef<HTMLInputElement>(null);
+  const [optionsOpen, setOptionsOpen] = useState(() => isOptionsField(serverError));
+  const [lastServerError, setLastServerError] = useState(serverError);
+
+  // A field error from the API must never sit in a hidden field: open the section during render
+  // (React's "adjust state when a prop changes" pattern), so the focus effect below sees a visible input.
+  if (serverError !== lastServerError) {
+    setLastServerError(serverError);
+    if (isOptionsField(serverError)) {
+      setOptionsOpen(true);
+    }
+  }
 
   // Syncs DOM focus with an error that arrives from the API after submit.
   // Depends on the error object, so the same error returned again (a new object) moves focus again.
@@ -74,10 +91,19 @@ export function ShortenForm({ loading, onSubmit, serverError = null, onFieldChan
     setAliasError(aliasResult.ok ? null : aliasResult.message);
     const expiresAtResult = validateExpiresAt(expiresAt);
     setExpiresAtError(expiresAtResult.ok ? null : expiresAtResult.message);
+    // An invalid option must never stay in a hidden section, whichever field gets focus.
+    const optionsInvalid = !aliasResult.ok || !expiresAtResult.ok;
     // Focusing the first invalid field makes screen readers announce its error via aria-describedby.
     if (!urlResult.ok) {
+      if (optionsInvalid) {
+        setOptionsOpen(true);
+      }
       inputRef.current?.focus();
       return;
+    }
+    if (optionsInvalid) {
+      // A hidden input cannot take focus, so the section must be committed as open before focusing.
+      flushSync(() => setOptionsOpen(true));
     }
     if (!aliasResult.ok) {
       aliasRef.current?.focus();
@@ -103,6 +129,9 @@ export function ShortenForm({ loading, onSubmit, serverError = null, onFieldChan
   const aliasInvalid = shownAliasError !== null;
   const shownExpiresAtError = expiresAtError ?? serverMessage('expiresAt');
   const expiresAtInvalid = shownExpiresAtError !== null;
+  const filledOptions = [alias.trim() !== '' && 'alias', expiresAt !== '' && 'wygasa']
+    .filter(Boolean)
+    .join(', ');
 
   return (
     <form className="shorten-form" onSubmit={handleSubmit} noValidate>
@@ -125,54 +154,66 @@ export function ShortenForm({ loading, onSubmit, serverError = null, onFieldChan
         </p>
       )}
 
-      <label htmlFor={ALIAS_INPUT_ID} className="shorten-form__alias-label">
-        Własny alias (opcjonalnie)
-      </label>
-      <input
-        id={ALIAS_INPUT_ID}
-        ref={aliasRef}
-        type="text"
-        autoComplete="off"
-        autoCapitalize="off"
-        spellCheck={false}
-        placeholder="moj-link"
-        value={alias}
-        onChange={handleAliasChange}
-        aria-invalid={aliasInvalid}
-        aria-describedby={aliasInvalid ? `${ALIAS_HINT_ID} ${ALIAS_ERROR_ID}` : ALIAS_HINT_ID}
-      />
-      <p id={ALIAS_HINT_ID} className="field-hint">
-        Od 3 do 30 znaków: litery (bez polskich znaków), cyfry, „-” i „_”. Zostaw puste, aby kod
-        wygenerował się automatycznie.
-      </p>
-      {aliasInvalid && (
-        <p id={ALIAS_ERROR_ID} className="field-error">
-          {shownAliasError}
-        </p>
-      )}
+      <button
+        type="button"
+        className="options-toggle"
+        aria-expanded={optionsOpen}
+        aria-controls={OPTIONS_ID}
+        onClick={() => setOptionsOpen((open) => !open)}
+      >
+        {filledOptions ? `Więcej opcji (${filledOptions})` : 'Więcej opcji'}
+      </button>
 
-      <label htmlFor={EXPIRES_INPUT_ID} className="shorten-form__expires-label">
-        Wygasa (opcjonalnie)
-      </label>
-      <input
-        id={EXPIRES_INPUT_ID}
-        ref={expiresAtRef}
-        type="datetime-local"
-        min={minExpiresAt}
-        value={expiresAt}
-        onChange={handleExpiresAtChange}
-        onFocus={() => setMinExpiresAt(toDateTimeLocalValue(Date.now()))}
-        aria-invalid={expiresAtInvalid}
-        aria-describedby={expiresAtInvalid ? `${EXPIRES_HINT_ID} ${EXPIRES_ERROR_ID}` : EXPIRES_HINT_ID}
-      />
-      <p id={EXPIRES_HINT_ID} className="field-hint">
-        Data i godzina w Twojej strefie czasowej. Zostaw puste, aby link nigdy nie wygasł.
-      </p>
-      {expiresAtInvalid && (
-        <p id={EXPIRES_ERROR_ID} className="field-error">
-          {shownExpiresAtError}
+      <div id={OPTIONS_ID} className="shorten-form__options" hidden={!optionsOpen}>
+        <label htmlFor={ALIAS_INPUT_ID} className="shorten-form__alias-label">
+          Własny alias (opcjonalnie)
+        </label>
+        <input
+          id={ALIAS_INPUT_ID}
+          ref={aliasRef}
+          type="text"
+          autoComplete="off"
+          autoCapitalize="off"
+          spellCheck={false}
+          placeholder="moj-link"
+          value={alias}
+          onChange={handleAliasChange}
+          aria-invalid={aliasInvalid}
+          aria-describedby={aliasInvalid ? `${ALIAS_HINT_ID} ${ALIAS_ERROR_ID}` : ALIAS_HINT_ID}
+        />
+        <p id={ALIAS_HINT_ID} className="field-hint">
+          Od 3 do 30 znaków: litery (bez polskich znaków), cyfry, „-” i „_”. Zostaw puste, aby kod
+          wygenerował się automatycznie.
         </p>
-      )}
+        {aliasInvalid && (
+          <p id={ALIAS_ERROR_ID} className="field-error">
+            {shownAliasError}
+          </p>
+        )}
+
+        <label htmlFor={EXPIRES_INPUT_ID} className="shorten-form__expires-label">
+          Wygasa (opcjonalnie)
+        </label>
+        <input
+          id={EXPIRES_INPUT_ID}
+          ref={expiresAtRef}
+          type="datetime-local"
+          min={minExpiresAt}
+          value={expiresAt}
+          onChange={handleExpiresAtChange}
+          onFocus={() => setMinExpiresAt(toDateTimeLocalValue(Date.now()))}
+          aria-invalid={expiresAtInvalid}
+          aria-describedby={expiresAtInvalid ? `${EXPIRES_HINT_ID} ${EXPIRES_ERROR_ID}` : EXPIRES_HINT_ID}
+        />
+        <p id={EXPIRES_HINT_ID} className="field-hint">
+          Data i godzina w Twojej strefie czasowej. Zostaw puste, aby link nigdy nie wygasł.
+        </p>
+        {expiresAtInvalid && (
+          <p id={EXPIRES_ERROR_ID} className="field-error">
+            {shownExpiresAtError}
+          </p>
+        )}
+      </div>
 
       <button type="submit" disabled={loading} aria-busy={loading}>
         {loading ? 'Skracanie…' : 'Skróć'}

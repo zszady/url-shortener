@@ -166,7 +166,7 @@ h3 {
 }
 
 /* ===== Buttons ===== */
-.shorten-form button,
+.shorten-form button[type='submit'],
 .button {
   font: inherit;
   font-weight: var(--font-weight-bold);
@@ -184,19 +184,19 @@ h3 {
     transform var(--transition);
 }
 
-.shorten-form button:hover:not(:disabled),
+.shorten-form button[type='submit']:hover:not(:disabled),
 .button:hover:not(:disabled) {
   background-color: var(--color-primary-hover);
   box-shadow: var(--shadow-md);
 }
 
-.shorten-form button:active:not(:disabled),
+.shorten-form button[type='submit']:active:not(:disabled),
 .button:active:not(:disabled) {
   transform: translateY(1px);
   box-shadow: var(--shadow-sm);
 }
 
-.shorten-form button:disabled,
+.shorten-form button[type='submit']:disabled,
 .button:disabled {
   opacity: var(--opacity-disabled);
   cursor: not-allowed;
@@ -204,12 +204,12 @@ h3 {
 }
 
 /* Loading: text already changes ("Skracanie…"), the spinner is decoration only. */
-.shorten-form button[aria-busy='true'] {
+.shorten-form button[type='submit'][aria-busy='true'] {
   opacity: 1;
   cursor: progress;
 }
 
-.shorten-form button[aria-busy='true']::before {
+.shorten-form button[type='submit'][aria-busy='true']::before {
   content: '';
   display: inline-block;
   width: 1em;
@@ -304,14 +304,14 @@ h3 {
 }
 
 @media (min-width: 30rem) {
-  .shorten-form button {
+  .shorten-form button[type='submit'] {
     align-self: flex-start;
   }
 }
 
 .shorten-form__alias-label,
 .shorten-form__expires-label,
-.shorten-form button {
+.shorten-form button[type='submit'] {
   margin-top: var(--space-2);
 }
 
@@ -319,6 +319,53 @@ h3 {
   margin: 0;
   font-size: var(--font-size-sm);
   color: var(--color-muted);
+}
+
+/* ===== Collapsible form options ===== */
+.options-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  align-self: flex-start;
+  max-width: 100%;
+  margin-top: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  font: inherit;
+  font-weight: var(--font-weight-medium);
+  text-align: start;
+  color: var(--color-primary);
+  background: none;
+  border: 0;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.options-toggle:hover {
+  color: var(--color-primary-hover);
+  text-decoration: underline;
+}
+
+/* Chevron drawn with borders; pointing right when collapsed, down when expanded. */
+.options-toggle::before {
+  content: '';
+  flex-shrink: 0;
+  width: var(--space-2);
+  height: var(--space-2);
+  border-right: var(--spinner-width) solid currentcolor;
+  border-bottom: var(--spinner-width) solid currentcolor;
+  transform: rotate(-45deg);
+  transition: transform var(--transition);
+}
+
+.options-toggle[aria-expanded='true']::before {
+  transform: rotate(45deg);
+}
+
+/* `:not([hidden])` so that display: flex does not override the hidden attribute. */
+.shorten-form__options:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
 }
 
 /* ===== Error alert ===== */

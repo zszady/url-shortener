@@ -10,6 +10,8 @@ import {
 import { EMPTY_URL_MESSAGE, INVALID_URL_MESSAGE } from '../utils/validateUrl';
 import { ShortenForm } from './ShortenForm';
 
+const optionsToggle = () => screen.getByRole('button', { name: /Więcej opcji/ });
+
 describe('ShortenForm', () => {
   it('submits the normalized URL when Enter is pressed', async () => {
     const user = userEvent.setup();
@@ -74,24 +76,114 @@ describe('ShortenForm', () => {
     expect(onSubmit).not.toHaveBeenCalled();
   });
 
+  describe('collapsible options', () => {
+    it('is collapsed by default, keeping the URL field and submit button visible', () => {
+      render(<ShortenForm loading={false} onSubmit={vi.fn()} />);
+
+      expect(optionsToggle()).toHaveAttribute('aria-expanded', 'false');
+      expect(screen.getByLabelText('Adres URL')).toBeVisible();
+      expect(screen.getByRole('button', { name: 'Skróć' })).toBeVisible();
+      expect(screen.queryByRole('textbox', { name: 'Własny alias (opcjonalnie)' })).not.toBeInTheDocument();
+      expect(screen.getByLabelText('Wygasa (opcjonalnie)')).not.toBeVisible();
+    });
+
+    it('expands and collapses with the mouse', async () => {
+      const user = userEvent.setup();
+      render(<ShortenForm loading={false} onSubmit={vi.fn()} />);
+
+      await user.click(optionsToggle());
+      expect(optionsToggle()).toHaveAttribute('aria-expanded', 'true');
+      expect(screen.getByRole('textbox', { name: 'Własny alias (opcjonalnie)' })).toBeVisible();
+
+      await user.click(optionsToggle());
+      expect(optionsToggle()).toHaveAttribute('aria-expanded', 'false');
+      expect(screen.getByLabelText('Własny alias (opcjonalnie)')).not.toBeVisible();
+    });
+
+    it.each(['{Enter}', ' '])('toggles with the keyboard (%j)', async (key) => {
+      const user = userEvent.setup();
+      render(<ShortenForm loading={false} onSubmit={vi.fn()} />);
+
+      await user.tab();
+      await user.tab();
+      expect(optionsToggle()).toHaveFocus();
+      await user.keyboard(key);
+      expect(optionsToggle()).toHaveAttribute('aria-expanded', 'true');
+      await user.keyboard(key);
+      expect(optionsToggle()).toHaveAttribute('aria-expanded', 'false');
+    });
+
+    it('skips the hidden fields in the Tab order when collapsed', async () => {
+      const user = userEvent.setup();
+      render(<ShortenForm loading={false} onSubmit={vi.fn()} />);
+
+      await user.tab();
+      await user.tab();
+      await user.tab();
+
+      expect(screen.getByRole('button', { name: 'Skróć' })).toHaveFocus();
+    });
+
+    it('keeps and submits filled values after collapsing, and lists them on the toggle', async () => {
+      const user = userEvent.setup();
+      const onSubmit = vi.fn();
+      render(<ShortenForm loading={false} onSubmit={onSubmit} />);
+
+      await user.type(screen.getByLabelText('Adres URL'), 'https://example.com');
+      await user.click(optionsToggle());
+      await user.type(screen.getByLabelText('Własny alias (opcjonalnie)'), 'moj-link');
+      await user.click(optionsToggle());
+
+      expect(optionsToggle()).toHaveAccessibleName('Więcej opcji (alias)');
+      await user.click(screen.getByRole('button', { name: 'Skróć' }));
+
+      expect(onSubmit).toHaveBeenCalledWith({ url: 'https://example.com/', alias: 'moj-link' });
+    });
+
+    it('expands to reveal an invalid alias even when the URL is invalid too, keeping focus on the URL', async () => {
+      const user = userEvent.setup();
+      const onSubmit = vi.fn();
+      render(<ShortenForm loading={false} onSubmit={onSubmit} />);
+      const alias = screen.getByLabelText('Własny alias (opcjonalnie)');
+
+      await user.click(optionsToggle());
+      await user.type(alias, 'ab');
+      await user.click(optionsToggle());
+      expect(alias).not.toBeVisible();
+      await user.click(screen.getByRole('button', { name: 'Skróć' }));
+
+      expect(onSubmit).not.toHaveBeenCalled();
+      expect(optionsToggle()).toHaveAttribute('aria-expanded', 'true');
+      expect(screen.getByText(EMPTY_URL_MESSAGE)).toBeVisible();
+      expect(alias).toBeVisible();
+      expect(screen.getByText(INVALID_ALIAS_MESSAGE)).toBeVisible();
+      expect(screen.getByLabelText('Adres URL')).toHaveFocus();
+    });
+  });
+
   describe('custom alias', () => {
     const aliasLabel = 'Własny alias (opcjonalnie)';
     const hint = /Od 3 do 30 znaków/;
 
-    it('renders an optional alias field described by a hint', () => {
+    it('renders an optional alias field described by a hint', async () => {
+      const user = userEvent.setup();
       render(<ShortenForm loading={false} onSubmit={vi.fn()} />);
+      await user.click(optionsToggle());
 
       const alias = screen.getByRole('textbox', { name: aliasLabel });
       expect(alias).toHaveAccessibleDescription(hint);
       expect(alias).toHaveAttribute('aria-invalid', 'false');
     });
 
-    it('keeps a logical focus order: URL, alias, expiration, submit button', async () => {
+    it('keeps a logical focus order when expanded: URL, toggle, alias, expiration, submit button', async () => {
       const user = userEvent.setup();
       render(<ShortenForm loading={false} onSubmit={vi.fn()} />);
 
       await user.tab();
       expect(screen.getByLabelText('Adres URL')).toHaveFocus();
+      await user.tab();
+      expect(optionsToggle()).toHaveFocus();
+      await user.keyboard('{Enter}');
       await user.tab();
       expect(screen.getByLabelText(aliasLabel)).toHaveFocus();
       await user.tab();
@@ -104,6 +196,7 @@ describe('ShortenForm', () => {
       const user = userEvent.setup();
       const onSubmit = vi.fn();
       render(<ShortenForm loading={false} onSubmit={onSubmit} />);
+      await user.click(optionsToggle());
 
       await user.type(screen.getByLabelText('Adres URL'), 'https://example.com');
       await user.type(screen.getByLabelText(aliasLabel), '  moj_link-1  {Enter}');
@@ -115,6 +208,7 @@ describe('ShortenForm', () => {
       const user = userEvent.setup();
       const onSubmit = vi.fn();
       render(<ShortenForm loading={false} onSubmit={onSubmit} />);
+      await user.click(optionsToggle());
 
       await user.type(screen.getByLabelText('Adres URL'), 'https://example.com');
       await user.type(screen.getByLabelText(aliasLabel), '   {Enter}');
@@ -126,15 +220,21 @@ describe('ShortenForm', () => {
       ['ab', INVALID_ALIAS_MESSAGE],
       ['zły alias', INVALID_ALIAS_MESSAGE],
       ['Admin', RESERVED_ALIAS_MESSAGE],
-    ])('blocks submission and focuses the alias for %j', async (value, message) => {
+    ])('blocks submission, expands the options and focuses the alias for %j', async (value, message) => {
       const user = userEvent.setup();
       const onSubmit = vi.fn();
       render(<ShortenForm loading={false} onSubmit={onSubmit} />);
       const alias = screen.getByLabelText(aliasLabel);
 
       await user.type(screen.getByLabelText('Adres URL'), 'https://example.com');
-      await user.type(alias, `${value}{Enter}`);
+      await user.click(optionsToggle());
+      await user.type(alias, value);
+      await user.click(optionsToggle());
+      expect(alias).not.toBeVisible();
+      await user.click(screen.getByRole('button', { name: 'Skróć' }));
 
+      expect(alias).toBeVisible();
+      expect(optionsToggle()).toHaveAttribute('aria-expanded', 'true');
       expect(onSubmit).not.toHaveBeenCalled();
       expect(alias).toHaveAttribute('aria-invalid', 'true');
       expect(alias).toHaveAccessibleDescription(expect.stringContaining(message));
@@ -145,6 +245,7 @@ describe('ShortenForm', () => {
       const user = userEvent.setup();
       render(<ShortenForm loading={false} onSubmit={vi.fn()} />);
       const alias = screen.getByLabelText(aliasLabel);
+      await user.click(optionsToggle());
 
       await user.type(screen.getByLabelText('Adres URL'), 'https://example.com');
       await user.type(alias, 'ab{Enter}');
@@ -158,6 +259,7 @@ describe('ShortenForm', () => {
       const user = userEvent.setup();
       const onSubmit = vi.fn();
       render(<ShortenForm loading={false} onSubmit={onSubmit} />);
+      await user.click(optionsToggle());
 
       await user.type(screen.getByLabelText(aliasLabel), 'ab{Enter}');
 
@@ -198,6 +300,7 @@ describe('ShortenForm', () => {
       render(<ShortenForm loading={false} onSubmit={onSubmit} />);
 
       await user.type(screen.getByLabelText('Adres URL'), 'https://example.com');
+      await user.click(optionsToggle());
       await user.type(screen.getByLabelText(expiresLabel), '2027-01-01T10:00');
       await user.click(screen.getByRole('button', { name: 'Skróć' }));
 
@@ -210,7 +313,7 @@ describe('ShortenForm', () => {
     it.each([
       ['in the past', '2026-12-01T12:00', PAST_EXPIRES_AT_MESSAGE],
       ['too far in the future', '10000-01-02T00:00', TOO_LATE_EXPIRES_AT_MESSAGE],
-    ])('rejects a date %s with an accessible error and focus', async (_, value, message) => {
+    ])('rejects a date %s, expanding the collapsed options, with an accessible error and focus', async (_, value, message) => {
       const user = userEvent.setup();
       const onSubmit = vi.fn();
       render(<ShortenForm loading={false} onSubmit={onSubmit} />);
@@ -219,8 +322,10 @@ describe('ShortenForm', () => {
       await user.type(screen.getByLabelText('Adres URL'), 'https://example.com');
       // jsdom drops datetime-local values it cannot parse, so the extreme value is set directly.
       fireEvent.change(input, { target: { value } });
+      expect(input).not.toBeVisible();
       await user.click(screen.getByRole('button', { name: 'Skróć' }));
 
+      expect(input).toBeVisible();
       expect(onSubmit).not.toHaveBeenCalled();
       expect(input).toHaveAttribute('aria-invalid', 'true');
       expect(input).toHaveAccessibleDescription(expect.stringContaining(message));
@@ -243,6 +348,7 @@ describe('ShortenForm', () => {
       );
 
       const input = screen.getByLabelText(expiresLabel);
+      expect(input).toBeVisible();
       expect(input).toHaveAttribute('aria-invalid', 'true');
       expect(input).toHaveAccessibleDescription(expect.stringContaining('Błąd z serwera'));
       expect(input).toHaveFocus();
@@ -254,6 +360,7 @@ describe('ShortenForm', () => {
       render(<ShortenForm loading={false} onSubmit={vi.fn()} serverError={{ message: 'Zajęty', field: 'alias' }} />);
 
       const alias = screen.getByLabelText('Własny alias (opcjonalnie)');
+      expect(alias).toBeVisible();
       expect(alias).toHaveAttribute('aria-invalid', 'true');
       expect(alias).toHaveAccessibleDescription(expect.stringContaining('Zajęty'));
       expect(alias).toHaveFocus();
@@ -263,6 +370,7 @@ describe('ShortenForm', () => {
       const user = userEvent.setup();
       const onFieldChange = vi.fn();
       render(<ShortenForm loading={false} onSubmit={vi.fn()} onFieldChange={onFieldChange} />);
+      await user.click(optionsToggle());
 
       await user.type(screen.getByLabelText('Własny alias (opcjonalnie)'), 'a');
 

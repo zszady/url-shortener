@@ -107,6 +107,7 @@ describe('App', () => {
     render(<App />);
 
     await user.type(screen.getByLabelText('Adres URL'), 'https://example.com');
+    await user.click(screen.getByRole('button', { name: /Więcej opcji/ }));
     await user.type(screen.getByLabelText('Własny alias (opcjonalnie)'), 'moj-link{Enter}');
 
     expect(await screen.findByRole('link', { name: linkName(withAlias.shortUrl) })).toBeInTheDocument();
@@ -125,6 +126,7 @@ describe('App', () => {
     render(<App />);
 
     await user.type(screen.getByLabelText('Adres URL'), 'https://example.com');
+    await user.click(screen.getByRole('button', { name: /Więcej opcji/ }));
     await user.type(screen.getByLabelText('Wygasa (opcjonalnie)'), local);
     await user.click(screen.getByRole('button', { name: 'Skróć' }));
 
@@ -137,7 +139,7 @@ describe('App', () => {
     expect(screen.queryByText('Nigdy')).not.toBeInTheDocument();
   });
 
-  it('shows a 400 expiresAt error from the API next to the date field', async () => {
+  it('shows a 400 expiresAt error from the API next to the date field, expanding the collapsed options', async () => {
     freezeDate();
     const user = userEvent.setup();
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(
@@ -154,18 +156,24 @@ describe('App', () => {
     );
     render(<App />);
     const dateInput = screen.getByLabelText('Wygasa (opcjonalnie)');
+    const toggle = screen.getByRole('button', { name: /Więcej opcji/ });
 
     await user.type(screen.getByLabelText('Adres URL'), 'https://example.com');
+    await user.click(toggle);
     await user.type(dateInput, '2027-01-01T10:00');
+    await user.click(toggle);
+    expect(dateInput).not.toBeVisible();
     await user.click(screen.getByRole('button', { name: 'Skróć' }));
 
     await waitFor(() => expect(dateInput).toHaveAttribute('aria-invalid', 'true'));
+    expect(dateInput).toBeVisible();
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
     expect(dateInput).toHaveAccessibleDescription(expect.stringContaining(INVALID_EXPIRES_AT_API_MESSAGE));
     expect(dateInput).toHaveFocus();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
-  it('shows a taken alias (409) next to the alias field and refocuses it on a repeated error', async () => {
+  it('shows a taken alias (409) next to the collapsed alias field, expands it and refocuses on a repeated error', async () => {
     const user = userEvent.setup();
     vi.spyOn(globalThis, 'fetch').mockImplementation(async () =>
       jsonResponse({ title: 'Conflict', status: 409, detail: 'Alias is already taken' }, 409, 'application/problem+json'),
@@ -173,11 +181,17 @@ describe('App', () => {
     render(<App />);
     const alias = screen.getByLabelText('Własny alias (opcjonalnie)');
     const submit = screen.getByRole('button', { name: 'Skróć' });
+    const toggle = screen.getByRole('button', { name: /Więcej opcji/ });
 
     await user.type(screen.getByLabelText('Adres URL'), 'https://example.com');
-    await user.type(alias, 'zajety{Enter}');
+    await user.click(toggle);
+    await user.type(alias, 'zajety');
+    await user.click(toggle);
+    expect(alias).not.toBeVisible();
+    await user.click(submit);
 
     await waitFor(() => expect(alias).toHaveAttribute('aria-invalid', 'true'));
+    expect(alias).toBeVisible();
     expect(alias).toHaveAccessibleDescription(expect.stringContaining(ALIAS_TAKEN_MESSAGE));
     expect(alias).toHaveFocus();
     expect(alias).toHaveValue('zajety');
@@ -206,6 +220,7 @@ describe('App', () => {
     const alias = screen.getByLabelText('Własny alias (opcjonalnie)');
 
     await user.type(screen.getByLabelText('Adres URL'), 'https://example.com');
+    await user.click(screen.getByRole('button', { name: /Więcej opcji/ }));
     await user.type(alias, 'zastrzezony{Enter}');
 
     await waitFor(() => expect(alias).toHaveAttribute('aria-invalid', 'true'));

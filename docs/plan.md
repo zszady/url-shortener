@@ -343,6 +343,25 @@
 - **Zależności:** T-14
 - **Do nauki:** design tokens i CSS custom properties; `prefers-color-scheme` / `prefers-reduced-motion`; kontrast WCAG.
 
+#### T-23: Zwijane opcje formularza
+- **Branch:** `feat/collapsible-options`
+- **Kroki:**
+  1. Pola „Własny alias” i „Wygasa” w sekcji „Więcej opcji”, domyślnie zwiniętej; pole URL i „Skróć” zawsze widoczne.
+  2. Przycisk-przełącznik z `aria-expanded` + `aria-controls`, sekcja z atrybutem `hidden` (wartości zostają w stanie i są wysyłane po zwinięciu); nagłówek pokazuje wypełnione opcje, np. „Więcej opcji (alias)”.
+  3. Błąd walidacji klienta lub z API (`409` alias, `400` `alias`/`expiresAt`) sam rozwija sekcję i ustawia fokus na polu z błędem.
+  4. Strzałka obracana przez CSS, tylko tokeny z `index.css`, przejście wyłączone przy `prefers-reduced-motion`; stan zwinięcia nie jest zapamiętywany.
+- **Pliki:** `src/components/ShortenForm.tsx`, `src/components/ShortenForm.test.tsx`, `src/App.test.tsx`, `src/index.css`.
+- **Definition of Done:**
+  - [x] `npm run lint`, `npm test`, `npm run build` zielone, bez nowych zależności npm
+  - [x] Sekcja domyślnie zwinięta, ukryte pola poza kolejnością Tab
+  - [x] Błąd aliasu/daty (klient i API) rozwija sekcję i ustawia fokus na polu
+  - [x] Wartości wysyłane także po zwinięciu sekcji
+  - [x] Obsługa klawiaturą (Enter/Spacja), widoczny focus, czytnik ogłasza stan rozwinięcia (ręcznie)
+  - [x] Brak poziomego scrolla przy 360 px, przejście wyłączone przy `prefers-reduced-motion` (ręcznie)
+- **Testy:** RTL: domyślnie zwinięte, rozwijanie myszą i klawiaturą, Tab pomija ukryte pola, auto-rozwinięcie przy błędzie klienta i API, wysyłka po zwinięciu.
+- **Zależności:** T-18, T-19
+- **Do nauki:** wzorzec disclosure (WAI-ARIA APG); atrybut `hidden` a kolejność Tab; `flushSync` i „dostosowanie stanu przy zmianie propsa” w React.
+
 ---
 
 ## 3. Kolejność i zależności

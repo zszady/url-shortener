@@ -6,7 +6,7 @@
 
 URL Shortener to aplikacja full-stack: jednostronicowy frontend (React + TypeScript + Vite) pozwala wkleić długi adres i dostać krótki link, a backend (Java 21, Spring Boot 4.x, Web MVC + Data JPA) generuje 7-znakowy kod base62, zapisuje go w PostgreSQL 16 i obsługuje przekierowanie `GET /{code}` → `302 Found`. Każde przekierowanie atomowo zwiększa licznik kliknięć, a `GET /api/urls/{code}` zwraca statystyki linku. Schemat bazy tworzy wyłącznie Liquibase (YAML), Hibernate tylko go waliduje. Całość jest celowo prosta: jeden backend (monolit warstwowy), jedna tabela, bez cache i kolejek – to projekt edukacyjny, w którym liczą się dobre nawyki (testy, migracje, CI), a nie skala.
 
-**Stan repozytorium (2026-11-30):** w gałęzi `main` jest tylko `README.md` (5 commitów). Na branchu `chore/architect-agent` są nieśledzone katalogi `.claude/` (definicja agenta) i `.idea/` (pliki IntelliJ). Brak `.gitignore`, `CLAUDE.md`, katalogów `backend/` i `frontend/`, `docker-compose.yml` oraz workflow CI. Projekt jest więc na etapie **przed M0**.
+**Stan repozytorium (2026-12-03):** zrealizowane wszystkie zadania z `docs/plan.md` (T-01…T-23): MVP (M0–M3) oraz rozszerzenia FR-4 (T-18), FR-5 (T-19), FR-6 (T-20), NFR-4 (T-21), odświeżenie UI (T-22) i zwijane opcje formularza (T-23). Backend, frontend, `docker-compose.yml` i CI są na `main`.
 
 ## 2. Analiza wymagań
 
@@ -19,7 +19,7 @@ URL Shortener to aplikacja full-stack: jednostronicowy frontend (React + TypeScr
 | FR-3 | `GET /api/urls/{code}` – szczegóły i liczba kliknięć | Tak | Zwraca też `expiresAt` (`null` albo data wygaśnięcia, FR-5); dla wygasłego linku nadal `200`. |
 | FR-4 | Własny alias 3–30 znaków `[a-zA-Z0-9-_]`, `409` gdy zajęty, słowa zarezerwowane (`app.alias.reserved`), alias rozróżnia wielkość liter | Nie (po MVP) | **Wdrożone w T-18.** Kolumna `code VARCHAR(30)` wystarczyła – brak migracji. Luka #13 rozstrzygnięta. Szczegóły: §5 „Własny alias (FR-4)”. |
 | FR-5 | Data wygaśnięcia, wygasły link → `410 Gone` | Nie (po MVP) | **Wdrożone w T-19.** Kolumna `expires_at` z changesetu 001 – brak migracji. Wygasły od chwili `expiresAt` włącznie, sprawdzane na wstrzykniętym `Clock` w `getOriginalUrl` (GET i HEAD) przed atomowym `UPDATE`. Luka #14 rozstrzygnięta. |
-| FR-6 | Lista ostatnich linków w localStorage | Nie (po MVP) | Wyłącznie frontend. |
+| FR-6 | Lista ostatnich linków w localStorage | Nie (po MVP) | **Wdrożone w T-20.** Wyłącznie frontend (hook `useRecentLinks`). |
 | MVP-4 | „Podgląd podstawowych informacji o linku” | Tak | Niejasne, czy tylko w API, czy też w UI – patrz luka #3. |
 
 ### Wymagania niefunkcjonalne
@@ -29,7 +29,7 @@ URL Shortener to aplikacja full-stack: jednostronicowy frontend (React + TypeScr
 | NFR-1 | Przekierowanie < 50 ms p95 lokalnie | Tak (pomiar w M3) | Indeks na `code` + jeden `SELECT` + jeden `UPDATE` z łatwością to spełnia. Brakuje metody pomiaru – luka #16. |
 | NFR-2 | Tylko schematy `http`/`https` | Tak | Walidacja przez parsowanie `java.net.URI`, nie tylko `startsWith`. |
 | NFR-3 | Brak przekierowań na domenę skracacza | Tak | Porównanie hosta (i portu) z `APP_BASE_URL` – luka #7. |
-| NFR-4 | Rate limiting 30/min/IP | Nie (po MVP) | Prosty filtr in-memory (np. Bucket4j lub własny licznik). |
+| NFR-4 | Rate limiting 30/min/IP | Nie (po MVP) | **Wdrożone w T-21.** Własny licznik w pamięci (okno stałe) w interceptorze MVC, tylko `POST /api/urls`; przekroczenie → `429` + `Retry-After`. Szczegóły: §5 „Rate limiting (NFR-4)”, §9. |
 | NFR-5 | CORS w dev tylko dla originu frontendu | Tak | Przy proxy Vite CORS nie jest potrzebny – luka #11. |
 | NFR-6 | Konfiguracja DB i base URL ze zmiennych środowiskowych | Tak | `application.yml` z placeholderami `${DB_URL:...}`. |
 | NFR-7 | Strukturalne logi (tworzenie linków, błędy) | Tak | Wbudowane structured logging w Spring Boot – luka #12. |
@@ -59,7 +59,7 @@ URL Shortener to aplikacja full-stack: jednostronicowy frontend (React + TypeScr
 | 16 | NFR-1 bez metody pomiaru. | Niski. | Jednorazowy pomiar w M3: metryka `http.server.requests` z Actuatora lub proste narzędzie obciążeniowe (np. `hey`, k6) – wynik zapisać w `docs/`. |
 | 17 | Niespójność schematu: tabela w README mówi `BIGSERIAL`, przykład changesetu używa `BIGINT` + `autoIncrement`. Unikalny indeks na `code` jest wymieniony osobno, choć `unique: true` już go tworzy. | Niski. | Zostać przy changesecie (`BIGINT autoIncrement` → w PostgreSQL kolumna identity) i encji z `GenerationType.IDENTITY`. Nie tworzyć drugiego indeksu – constraint `UNIQUE` wystarczy; nadać mu nazwę (`uq_short_url_code`). |
 | 18 | `includeAll` w changelogu głównym: kolejność zależy od sortowania nazw plików, a dokumentacja Liquibase odradza `includeAll` przy dłuższym życiu projektu. | Niski. | Zostać przy `includeAll` (jak w README) z prefiksami `001-`, `002-`… **albo** jawnie `include` każdy plik. Rekomendacja: jawne `include` – czytelniej dla początkującego. Decyzję wpisać do README. |
-| 19 | Brak informacji, jak frontend jest serwowany poza trybem dev (docker / build produkcyjny). Wdrożenie produkcyjne jest poza zakresem. | Niski. | MVP: tylko tryb dev (Vite + proxy). Opcjonalnie po MVP: obraz nginx z `dist/` i proxy `/api` + `/{code}` do backendu w docker-compose. |
+| 19 | Brak informacji, jak frontend jest serwowany poza trybem dev (docker / build produkcyjny). Wdrożenie produkcyjne jest poza zakresem. | Niski. | MVP: tylko tryb dev (Vite + proxy). Opcjonalnie po MVP: obraz nginx z `dist/` i proxy `/api` + `/{code}` do backendu w docker-compose. **Uwaga (T-21):** za takim reverse proxy rate limiting (NFR-4) widzi IP proxy, więc wszyscy klienci dzielą jeden limit – razem z nginx trzeba ustawić `server.forward-headers-strategy` (zaufane proxy), a nie czytać `X-Forwarded-For` ręcznie. |
 | 20 | Nie podano pakietu bazowego Javy ani `group` w Gradle (`.../urlshortener/`). | Niski. | Przyjęto `pl.zsz.urlshortener` (`group = pl.zsz`). Wpisać do README/CLAUDE.md. |
 | 21 | Brak `.gitignore` i `CLAUDE.md` w repo; katalog `.idea/` jest nieśledzony i łatwo go przypadkiem zacommitować. | Średni – śmieci w repo. | W pierwszym zadaniu dodać `.gitignore` (`.idea/`, `build/`, `.gradle/`, `node_modules/`, `dist/`, `.env`) i `CLAUDE.md`. |
 | 22 | Format dat nie jest jawnie opisany (przykłady pokazują ISO-8601 w UTC z `Z`). | Niski. | W DTO używać `Instant` – Jackson serializuje go jako ISO-8601 UTC; wyłączyć zapis dat jako timestampów, jeśli domyślnie włączony. |
@@ -102,8 +102,8 @@ Pakiet bazowy: `pl.zsz.urlshortener` (luka #20).
 | `repository` | Dostęp do bazy przez Spring Data JPA. | `ShortUrlRepository extends JpaRepository<ShortUrl, Long>` – `findByCode`, `existsByCode`, `incrementClickCount(code)` (`@Modifying @Query`). |
 | `model` | Encje JPA. | `ShortUrl` – mapowanie tabeli `short_url`. |
 | `dto` | Kontrakty API jako rekordy Javy. | `CreateShortUrlRequest(String url, String alias)` z adnotacjami walidacji (`alias` opcjonalny, `@Pattern`); `ShortUrlResponse`, `ShortUrlDetailsResponse`. |
-| `exception` | Wyjątki domenowe i globalny handler. | `ShortUrlNotFoundException`, `InvalidUrlException`, `CodeGenerationException`, `ReservedAliasException`, `AliasAlreadyExistsException`, `GlobalExceptionHandler` (`@RestControllerAdvice`). |
-| `config` | Konfiguracja i właściwości. | `AppProperties` (`@ConfigurationProperties(prefix = "app")`, `@Validated` – `baseUrl`, `code.length`, `cors.allowedOrigins`, `alias.reserved`), `WebConfig` (CORS), `ClockConfig` (bean `Clock` – ułatwia testy czasu, przyda się w FR-5). |
+| `exception` | Wyjątki domenowe i globalny handler. | `ShortUrlNotFoundException`, `InvalidUrlException`, `CodeGenerationException`, `ReservedAliasException`, `AliasAlreadyExistsException`, `RateLimitExceededException` (NFR-4, niesie `Duration retryAfter`), `GlobalExceptionHandler` (`@RestControllerAdvice`). |
+| `config` | Konfiguracja, właściwości i rate limiting. | `AppProperties` (`@ConfigurationProperties(prefix = "app")`, `@Validated` – `baseUrl`, `code.length`, `cors.allowedOrigins`, `alias.reserved`, `rateLimit.requests` (≥ 1, domyślnie 30) i `rateLimit.window` (≥ 1 s, domyślnie `1m`)), `WebConfig` (CORS z `exposedHeaders(Retry-After)`; rejestracja `RateLimitInterceptor` dla `/api/urls`), `ClockConfig` (bean `Clock` – ułatwia testy czasu; używany w FR-5 i NFR-4).<br/>`RateLimiter` – zwykła klasa (nie bean): okno stałe per klucz (IP) w `ConcurrentHashMap`, zliczanie przez atomowe `compute`, sprzątanie zakończonych okien raz na okno, czas z wstrzykniętego `Clock`.<br/>`RateLimitInterceptor` (`HandlerInterceptor`, NFR-4) – dla `POST` pyta `RateLimiter` o `request.getRemoteAddr()` i przy przekroczeniu rzuca `RateLimitExceededException`. |
 
 Mapowanie encja ↔ DTO robimy ręcznie (statyczna metoda `from(...)` w rekordzie lub mały `ShortUrlMapper`) – MapStruct przy kilku polach to zbędna zależność.
 
@@ -140,6 +140,25 @@ Gdy żądanie zawiera `alias`, `ShortUrlService.create(url, alias)` nie losuje k
 4. `existsByCode(alias)` – unikalność **rozróżnia wielkość liter** (`MyLink` ≠ `mylink`), tak jak kody base62 → zajęty: `AliasAlreadyExistsException` → `409`.
 5. `saveAndFlush`. Przy wyścigu dwóch żądań o ten sam alias constraint `UNIQUE` rzuca `DataIntegrityViolationException`. Zamieniamy go na `409` **tylko wtedy, gdy `existsByCode(alias)` potwierdzi**, że wiersz z tym kodem już jest. Inne naruszenie integralności leci dalej i kończy się `500` – nie maskujemy prawdziwego błędu jako „alias zajęty”. W odróżnieniu od kodu losowego nie ma ponowień: użytkownik musi wybrać inny alias.
 
+### Rate limiting (NFR-4, wdrożone w T-21)
+
+Limit dotyczy **tylko** tworzenia linków (`POST /api/urls`) – przekierowania i `GET /api/urls/{code}` nie są limitowane.
+
+1. `WebConfig.addInterceptors` rejestruje `RateLimitInterceptor` dla ścieżki `/api/urls`. Interceptor przepuszcza metody inne niż `POST` (np. preflight CORS `OPTIONS`).
+2. Kluczem jest `request.getRemoteAddr()` (adres połączenia TCP). Nagłówek `X-Forwarded-For` jest **ignorowany**, bo ustawia go klient i łatwo go podrobić.
+3. `RateLimiter.tryAcquire(ip)` – **okno stałe**: okno klucza zaczyna się przy jego pierwszym żądaniu i resetuje po upływie `window`. Licznik zwiększa `ConcurrentHashMap.compute`, które działa atomowo dla klucza, więc równoległe żądania z jednego IP nie gubią inkrementacji (licznik jest ograniczony do `limit + 1`, nie przepełni się). Zwraca pusty `Optional` albo czas do końca okna.
+4. Bez sprzątania mapa trzymałaby każde widziane IP – dlatego raz na okno (`AtomicReference` z terminem + `compareAndSet`, by sprzątał jeden wątek) usuwamy zakończone okna przez `values().removeIf(...)`.
+5. Przekroczenie → `RateLimitExceededException(retryAfter)` → `GlobalExceptionHandler` zwraca `429` `ProblemDetail` i `Retry-After` w pełnych sekundach (zaokrąglenie w górę, min. 1 – zaokrąglenie w dół kazałoby klientowi wrócić, gdy nadal jest zablokowany).
+6. Interceptor działa przed walidacją w kontrolerze, więc **także niepoprawne żądania (`400`) zużywają limit** – to celowe, bo spam błędnymi danymi też obciąża serwer.
+
+**Dlaczego interceptor, a nie filtr servletowy:** interceptor działa wewnątrz Spring MVC, więc rzucony wyjątek trafia do `@RestControllerAdvice` jak każdy inny błąd i dostaje ten sam format `ProblemDetail`. Filtr działa przed `DispatcherServlet` – musiałby sam składać odpowiedź JSON. **Dlaczego własny licznik, a nie Bucket4j:** kilkadziesiąt linii kodu bez nowej zależności i dobra okazja do nauki współbieżności; przy wielu instancjach i tak trzeba by zmienić podejście (§13).
+
+**Znane ograniczenia (świadome):**
+- Za reverse proxy `getRemoteAddr()` zwraca IP proxy i wszyscy klienci dzielą jeden limit. Rozwiązanie: `server.forward-headers-strategy` z zaufanym proxy (luka #19), nigdy ręczne czytanie surowego nagłówka.
+- Stan jest w pamięci jednej JVM: osobny dla każdej instancji i znika po restarcie.
+- Okno stałe przepuszcza do **2× limit** w krótkim czasie na granicy dwóch okien (koniec jednego + początek następnego).
+- Klient IPv6 zwykle ma całą pulę /64 i może zmieniać adres, dostając nowy limit.
+
 ### Obsługa błędów
 
 - `@RestControllerAdvice` (`GlobalExceptionHandler`), najlepiej rozszerzający `ResponseEntityExceptionHandler`, dzięki czemu błędy frameworka (zły JSON, `405`, brak handlera) też wracają jako `ProblemDetail`.
@@ -154,6 +173,7 @@ Gdy żądanie zawiera `alias`, `ShortUrlService.create(url, alias)` nie losuje k
 | `ReservedAliasException` (FR-4) | 400 | "This alias is reserved" + `errors: [{"field": "alias", "message": ...}]` (ten sam kształt co błędy Bean Validation) |
 | `AliasAlreadyExistsException` (FR-4) | 409 | "Alias is already taken" (także wyścig na `UNIQUE` potwierdzony przez `existsByCode`) |
 | `ShortUrlExpiredException` (FR-5) | 410 | "Short URL has expired" |
+| `RateLimitExceededException` (NFR-4) | 429 | "Too many requests, please try again later" + nagłówek `Retry-After` (sekundy do końca okna, zaokrąglone w górę, min. 1) |
 | `CodeGenerationException` | 503 | "Could not generate a unique code, please try again" |
 | inne `Exception` | 500 | "An unexpected error occurred" (szczegóły tylko w logu) |
 
@@ -178,7 +198,7 @@ int incrementClickCount(@Param("code") String code);
 ```
 
 - Jedno zapytanie `UPDATE` – baza sama blokuje wiersz, więc równoległe kliknięcia się nie gubią (w przeciwieństwie do „odczytaj → +1 → zapisz” w Javie).
-- Metoda serwisu `resolveForRedirect(code)` jest `@Transactional`: pobiera `originalUrl` (`findByCode`), sprawdza istnienie (i po MVP wygaśnięcie), wywołuje `incrementClickCount`. Wynik `0` zaktualizowanych wierszy → `404`.
+- Metoda serwisu `resolveForRedirect(code)` jest `@Transactional`: pobiera `originalUrl` (`findByCode`), sprawdza istnienie i wygaśnięcie (FR-5, T-19), wywołuje `incrementClickCount`. Wynik `0` zaktualizowanych wierszy → `404`.
 - Zliczamy tylko `GET`, nie `HEAD` (luka #9); odpowiedź `302` z `Cache-Control: no-store` (luka #10).
 
 ### Konfiguracja (NFR-6)
@@ -208,6 +228,9 @@ app:
     allowed-origins: ${APP_CORS_ALLOWED_ORIGINS:http://localhost:5173}
   alias:
     reserved: [api, admin, actuator, assets, error, health, static, index, favicon, robots]  # FR-4, case-insensitive
+  rate-limit:  # NFR-4: maks. POST /api/urls z jednego IP w jednym oknie
+    requests: ${APP_RATE_LIMIT_REQUESTS:30}
+    window: ${APP_RATE_LIMIT_WINDOW:1m}   # format Duration: 30s, 1m, 1h
 management:
   endpoints:
     web:
@@ -216,7 +239,7 @@ management:
 ```
 
 - `open-in-view: false` – świadomie wyłączamy wzorzec, który ukrywa problemy z transakcjami.
-- `AppProperties` jest `@Validated`, więc błędna wartość `app.*` (np. `code.length` spoza 3–30) zatrzymuje start aplikacji zamiast psuć działanie później. `app.alias.reserved` nie ma zmiennej środowiskowej – to reguła produktu, a nie ustawienie środowiska.
+- `AppProperties` jest `@Validated`, więc błędna wartość `app.*` (np. `code.length` spoza 3–30) zatrzymuje start aplikacji zamiast psuć działanie później. `app.alias.reserved` nie ma zmiennej środowiskowej – to reguła produktu, a nie ustawienie środowiska. Limit NFR-4 ma zmienne (`APP_RATE_LIMIT_REQUESTS`, `APP_RATE_LIMIT_WINDOW`), bo jego właściwa wartość zależy od wdrożenia.
 - Domyślne hasło tylko dla lokalnego środowiska; w CI/Testcontainers dane przychodzą z kontenera (`@ServiceConnection`).
 - Dokładne nazwy kluczy (szczególnie Liquibase i Actuator w Boot 4) zweryfikuj w dokumentacji Spring Boot 4 / w projekcie z start.spring.io.
 
@@ -243,6 +266,7 @@ sequenceDiagram
     U->>FE: wkleja URL, Enter / "Skróć"
     FE->>FE: walidacja klienta (puste? format?)
     FE->>C: POST /api/urls {url, alias?}
+    Note over FE,C: RateLimitInterceptor (NFR-4) przed kontrolerem: limit IP przekroczony → 429 ProblemDetail + Retry-After
     C->>C: Bean Validation (@NotBlank, @Size, @ValidUrl, @Pattern aliasu)
     alt niepoprawne dane
         C-->>FE: 400 ProblemDetail
@@ -294,7 +318,7 @@ sequenceDiagram
     alt brak
         S-->>C: ShortUrlNotFoundException
         C-->>U: 404 ProblemDetail
-    else (po MVP) wygasł
+    else wygasł (FR-5, T-19)
         S-->>C: ShortUrlExpiredException
         C-->>U: 410 ProblemDetail
     else istnieje
@@ -358,9 +382,9 @@ frontend/src/
 └── index.css
 ```
 
-- **Klient API**: cienka warstwa na `fetch` (bez axiosa). Funkcje zwracają typowane dane albo rzucają `ApiError` z polami z `ProblemDetail` (`status`, `title`, `detail`). Bazowa ścieżka względna `/api` – w dev obsłuży ją proxy Vite (`server.proxy['/api'] = 'http://localhost:8080'`).
-- **Stan**: `useState` w `App` (`result`, `error`, `loading`) przekazywany propsami. Przy jednym ekranie Redux/Zustand/React Query to zbędna złożoność. FR-6 (po MVP): mały hook `useRecentLinks` nad `localStorage` z obsługą błędów parsowania.
-- **Obsługa błędów**: dla błędu z `ProblemDetail` pokazujemy polski komunikat zależny od statusu (R-10; mapa w `utils/apiErrorMessage.ts`), a angielski `detail` z serwera jako uzupełnienie „Szczegóły”; źródło błędu rozpoznajemy po `ApiError.source` (`problem`/`client`); bez `ProblemDetail` klient (`ApiError`) rozróżnia: brak sieci (status 0) oraz `502`/`503`/`504` → „Serwer jest niedostępny, spróbuj ponownie”; inne `4xx`/`5xx` → „Wystąpił błąd serwera, spróbuj ponownie”; `2xx` o złym kształcie → „Nieoczekiwana odpowiedź serwera, spróbuj ponownie” (z prawdziwym statusem). Błąd czyścimy przy kolejnym wysłaniu. Błędy pojedynczego pola pokazujemy przy tym polu (z fokusem; pola opcji najpierw rozwijają sekcję – patrz „Zwijane opcje”), bez globalnego alertu: `400`, w którym wszystkie `errors` dotyczą jednego pola (`alias` albo `expiresAt`), oraz `409` (alias zajęty – jedyne źródło `409` w backendzie; przy kolejnym konflikcie rozróżniać po `type`). Błąd URL-a albo kilku pól → globalny alert. FR-5: `expiresAt` z `datetime-local` (czas lokalny) wysyłamy jako `toISOString()`; walidacja klienta: przyszłość, ≤ `9999-12-31T23:59:59Z`, odrzucenie nieistniejących godzin przy zmianie czasu. Pusty alias nie trafia do żądania. Lista zarezerwowanych w `validateAlias.ts` to tylko podpowiedź – rozstrzyga backend.
+- **Klient API**: cienka warstwa na `fetch` (bez axiosa). Funkcje zwracają typowane dane albo rzucają `ApiError` z polami z `ProblemDetail` (`status`, `title`, `detail`) oraz `retryAfterSeconds` (NFR-4: dodatnia liczba całkowita z nagłówka `Retry-After`; postać z datą HTTP i błędne wartości są ignorowane → `undefined`). Bazowa ścieżka względna `/api` – w dev obsłuży ją proxy Vite (`server.proxy['/api'] = 'http://localhost:8080'`).
+- **Stan**: `useState` w `App` (`result`, `error`, `loading`) przekazywany propsami. Przy jednym ekranie Redux/Zustand/React Query to zbędna złożoność. FR-6 (wdrożone w T-20): mały hook `useRecentLinks` nad `localStorage` z obsługą błędów parsowania.
+- **Obsługa błędów**: dla błędu z `ProblemDetail` pokazujemy polski komunikat zależny od statusu (R-10; mapa w `utils/apiErrorMessage.ts`), a angielski `detail` z serwera jako uzupełnienie „Szczegóły”; źródło błędu rozpoznajemy po `ApiError.source` (`problem`/`client`); bez `ProblemDetail` klient (`ApiError`) rozróżnia: brak sieci (status 0) oraz `502`/`503`/`504` → „Serwer jest niedostępny, spróbuj ponownie”; inne `4xx`/`5xx` → „Wystąpił błąd serwera, spróbuj ponownie”; `2xx` o złym kształcie → „Nieoczekiwana odpowiedź serwera, spróbuj ponownie” (z prawdziwym statusem). `429` (NFR-4) rozpoznajemy po samym statusie, także bez `ProblemDetail`: „Za dużo prób. Spróbuj ponownie za N s.” (N z `retryAfterSeconds`), a bez nagłówka „Za dużo prób. Spróbuj ponownie za chwilę.”; nagłówek jest czytelny dla JS dzięki `exposedHeaders(Retry-After)` w CORS backendu. Błąd czyścimy przy kolejnym wysłaniu. Błędy pojedynczego pola pokazujemy przy tym polu (z fokusem; pola opcji najpierw rozwijają sekcję – patrz „Zwijane opcje”), bez globalnego alertu: `400`, w którym wszystkie `errors` dotyczą jednego pola (`alias` albo `expiresAt`), oraz `409` (alias zajęty – jedyne źródło `409` w backendzie; przy kolejnym konflikcie rozróżniać po `type`). Błąd URL-a albo kilku pól → globalny alert. FR-5: `expiresAt` z `datetime-local` (czas lokalny) wysyłamy jako `toISOString()`; walidacja klienta: przyszłość, ≤ `9999-12-31T23:59:59Z`, odrzucenie nieistniejących godzin przy zmianie czasu. Pusty alias nie trafia do żądania. Lista zarezerwowanych w `validateAlias.ts` to tylko podpowiedź – rozstrzyga backend.
 - **Zwijane opcje (T-23)**: pola „Własny alias” i „Wygasa” są w sekcji „Więcej opcji”, domyślnie zwiniętej – wzorzec disclosure WAI-ARIA: `<button type="button">` z `aria-expanded` i `aria-controls`, sekcja z atrybutem `hidden` (ukryte pola wypadają z kolejności Tab). Stan zwinięcia nie jest zapamiętywany; wartości zostają w stanie komponentu i są wysyłane także po zwinięciu, a nagłówek pokazuje wypełnione opcje, np. „Więcej opcji (alias, wygasa)”. Błąd walidacji klienta albo z API (`409` alias, `400` `alias`/`expiresAt`) rozwija sekcję i ustawia fokus na pierwszym błędnym polu; gdy zły jest też URL, fokus zostaje na URL (sekcja i tak się rozwija). Przy walidacji klienta `flushSync(() => setOptionsOpen(true))` przed `focus()`, bo ukrytego pola nie da się sfokusować; przy błędzie z API sekcję otwiera „dostosowanie stanu przy zmianie propsa” (`serverError`) w trakcie renderu, więc efekt fokusu widzi już widoczne pole.
 - **Kopiowanie**: `navigator.clipboard.writeText`; Clipboard API działa tylko w bezpiecznym kontekście (`localhost` się kwalifikuje). Gdy zawiedzie – komunikat „Nie udało się skopiować, zaznacz link ręcznie”.
 - **Dostępność**: `<form onSubmit>` (Enter działa natywnie), `<label htmlFor>` przy polu, `type="url"` z `noValidate` (własne komunikaty zamiast natywnych dymków), `aria-invalid` + `aria-describedby` przy błędzie, `role="alert"`/`aria-live="polite"` dla błędów i „Skopiowano!”, przycisk zablokowany (`disabled`/`aria-busy`) podczas ładowania, widoczny focus, kontrast min. 4.5:1.
@@ -372,10 +396,10 @@ frontend/src/
 |-------|-------------|
 | **NFR-2** schematy | Parsowanie `URI`, biała lista `http`/`https`, wymagany host. Odrzucamy `javascript:`, `data:`, `file:`, `ftp:`, adresy względne. Test parametryzowany z listą złośliwych wejść. |
 | **NFR-3** pętle | Host docelowy ≠ host `APP_BASE_URL` (case-insensitive; dla `localhost`/`127.0.0.1` porównanie z portem). Opcjonalna lista `app.blocked-hosts`. |
-| **CORS (NFR-5)** | `WebMvcConfigurer.addCorsMappings` tylko dla `/api/**`, originy z konfiguracji, metody `GET`, `POST`. Bez `*` i bez `allowCredentials`. |
-| **Rate limiting (NFR-4, po MVP)** | Filtr servletowy na `POST /api/urls`, limit np. 30/min/IP w pamięci (Bucket4j lub `ConcurrentHashMap` + okno czasowe). `429 Too Many Requests` jako ProblemDetail z `Retry-After`. IP z `request.getRemoteAddr()`; `X-Forwarded-For` ufać tylko za znanym proxy. |
+| **CORS (NFR-5)** | `WebMvcConfigurer.addCorsMappings` tylko dla `/api/**`, originy z konfiguracji, metody `GET`, `POST`, `exposedHeaders(Retry-After)` (nagłówek spoza listy CORS-safelisted – bez tego JS nie odczyta go przy `429`). Bez `*` i bez `allowCredentials`. |
+| **Rate limiting (NFR-4, wdrożone w T-21)** | Interceptor MVC (`RateLimitInterceptor`) tylko na `POST /api/urls`, domyślnie 30 żądań/1 min/IP (`APP_RATE_LIMIT_REQUESTS`, `APP_RATE_LIMIT_WINDOW`), okno stałe w pamięci (`RateLimiter`). Przekroczenie → `RateLimitExceededException` → `429 Too Many Requests` jako ProblemDetail z `Retry-After` z `GlobalExceptionHandler` (interceptor, nie filtr, bo filtr działa przed `@RestControllerAdvice`). IP z `request.getRemoteAddr()`, `X-Forwarded-For` ignorowany; za reverse proxy potrzebne `server.forward-headers-strategy` (luka #19). Ograniczenia: stan jednej instancji, do 2× limit na granicy okna, rotacja adresów IPv6 – szczegóły w §5. |
 | **Aliasy (FR-4)** | Słowa zarezerwowane (`app.alias.reserved`, porównanie bez wielkości liter) blokują aliasy udające ścieżki systemowe (`/admin`, `/api`, `/error`). Alias jest z definicji przewidywalny – to wybór użytkownika, nie wyciek. Odrzucony alias logujemy na `WARN`, bez URL-a. |
-| **Open redirect / phishing** | Skracacz z definicji przekierowuje gdziekolwiek – to „open redirect by design”. Realistycznie: (1) losowe, nieprzewidywalne kody; (2) blokada pętli i niebezpiecznych schematów; (3) po MVP rate limiting; (4) ewentualnie lista zablokowanych domen w konfiguracji. Integracja z Google Safe Browsing czy strona pośrednia „Uwaga, opuszczasz serwis” – tylko jako rozszerzenie, poza zakresem edukacyjnego MVP. |
+| **Open redirect / phishing** | Skracacz z definicji przekierowuje gdziekolwiek – to „open redirect by design”. Realistycznie: (1) losowe, nieprzewidywalne kody; (2) blokada pętli i niebezpiecznych schematów; (3) rate limiting tworzenia linków (NFR-4, T-21) utrudnia masowe zakładanie linków; (4) ewentualnie lista zablokowanych domen w konfiguracji. Integracja z Google Safe Browsing czy strona pośrednia „Uwaga, opuszczasz serwis” – tylko jako rozszerzenie, poza zakresem edukacyjnego MVP. |
 | **Wyciek danych** | Nie zwracamy stack trace’ów w odpowiedziach; nie logujemy pełnych URL-i z query string (luka #12). |
 | **SQL injection** | Tylko Spring Data / parametryzowane JPQL – nigdy sklejania stringów. |
 | **Sekrety** | Hasła tylko w zmiennych środowiskowych; `.env` w `.gitignore`. |
@@ -389,6 +413,8 @@ Piramida (od najliczniejszych):
    - `CodeGenerator`: długość 7, tylko znaki base62, różne wyniki;
    - `ValidUrlValidator`: parametryzowane przypadki (poprawne http/https, brak schematu, `javascript:`, `data:`, `ftp:`, brak hosta, spacje, 2048 vs 2049 znaków);
    - `ShortUrlService`: kolizja → ponowienie; 5 kolizji → `CodeGenerationException`; host = base URL → `InvalidUrlException`; nieistniejący kod → `ShortUrlNotFoundException`; poprawne przekierowanie woła `incrementClickCount`; FR-4: alias zarezerwowany (różna wielkość liter) → `ReservedAliasException`, zajęty → `AliasAlreadyExistsException`, `DataIntegrityViolationException` bez potwierdzenia z `existsByCode` → wyjątek leci dalej.
+   - `RateLimiter` (NFR-4, sterowany `Clock` w teście): 31. wywołanie w minucie odrzucone, poprawny czas do końca okna, reset po oknie, osobne liczniki per klucz, sprzątanie zakończonych okien, dokładnie `limit` przepuszczonych przy równoległych wywołaniach;
+   - `GlobalExceptionHandler`: zaokrąglanie `Retry-After` w górę, min. 1.
 2. **Testy warstwy web (`@WebMvcTest` + MockMvc, serwis zamockowany)** – statusy, format `ProblemDetail`, mapowanie JSON, zły JSON → `400`, `GET /favicon.ico` nie trafia do `RedirectController`, `HEAD` nie zwiększa licznika.
 3. **Integracyjne (`@SpringBootTest` + Testcontainers PostgreSQL)** – prawdziwy Liquibase i baza:
    - `POST /api/urls` → `201`, rekord w bazie;
@@ -396,9 +422,11 @@ Piramida (od najliczniejszych):
    - nieistniejący kod → `404`; niepoprawny URL → `400`;
    - test współbieżności: N równoległych `GET /{code}` → `click_count = N`;
    - FR-4 (`CustomAliasIntegrationTest`): alias → `201` i przekierowanie, zajęty → `409` (także wyścig na `UNIQUE`), wielkość liter rozróżniana, zarezerwowany i niepoprawny → `400`;
+   - NFR-4 (`RateLimitIntegrationTest`, `app.rate-limit.requests=3`): `429` + `ProblemDetail` + `Retry-After`, nagłówek widoczny dla dozwolonego originu CORS, niepoprawne żądania też liczą się do limitu, osobny limit per IP, `X-Forwarded-For` ignorowany, przekierowania i szczegóły niezablokowane;
    - kontekst startuje z `ddl-auto=validate` (wykrywa rozjazd encja ↔ changeset).
+   - Pozostałe testy wysyłają `POST` z `127.0.0.1` i współdzielą konteksty, więc `src/test/resources/config/application.yml` podnosi `app.rate-limit.requests` do `100000` – inaczej domyślne 30/min dawałoby przypadkowe `429`.
    - Kontener współdzielony przez testy (`@ServiceConnection` + statyczny kontener / `@TestConfiguration`), żeby nie startować Postgresa dla każdej klasy.
-4. **Frontend (Vitest + React Testing Library + `@testing-library/user-event`)** – wysłanie formularza (mock `fetch`), stan ładowania, wynik z linkiem, „Kopiuj” → „Skopiowano!” (mock `navigator.clipboard`), błąd walidacji klienta, błąd z API (`detail`).
+4. **Frontend (Vitest + React Testing Library + `@testing-library/user-event`)** – wysłanie formularza (mock `fetch`), stan ładowania, wynik z linkiem, „Kopiuj” → „Skopiowano!” (mock `navigator.clipboard`), błąd walidacji klienta, błąd z API (`detail`), `429` z `Retry-After` i bez niego (parsowanie nagłówka i komunikat).
 5. **E2E** – poza MVP (ewentualnie Playwright jako rozszerzenie).
 
 Pokrycie: JaCoCo z regułą ≥ 80% dla pakietu `service` (NFR-10), uruchamiane w `./gradlew check`.
@@ -446,12 +474,14 @@ Ochrona `main` (ustawienia GitHub, ręcznie): wymagane zielone oba joby i PR prz
 | Proxy Vite w dev | CORS + bezpośrednie wywołania `:8080` | Same-origin w dev, brak problemów z CORS; CORS i tak skonfigurowany (NFR-5). |
 | Testcontainers z PostgreSQL | H2 w testach | Testy na tej samej bazie co lokalnie – brak różnic dialektów i Liquibase. |
 | Tylko `postgres` w docker-compose (MVP) | Pełny stack w compose | Szybszy cykl dev; pełny compose jako rozszerzenie. |
+| Rate limiting: własny licznik z oknem stałym w pamięci, w interceptorze MVC (T-21) | Bucket4j (token bucket), okno przesuwne, filtr servletowy, Redis | Brak nowej zależności, prosty kod do nauki współbieżności; interceptor daje wspólny `ProblemDetail` z `@RestControllerAdvice`. Wada okna stałego (do 2× limit na granicy) akceptowalna przy tej skali. |
 
 ## 13. Możliwe rozszerzenia
 
 | Rozszerzenie | Kiedy warto |
 |--------------|-------------|
-| FR-5 wygasanie, FR-6 lista lokalna, NFR-4 rate limiting | Zaraz po MVP (M4+ w planie). FR-4 alias jest już wdrożony (T-18). |
+| FR-5 wygasanie, FR-6 lista lokalna, NFR-4 rate limiting | Zaraz po MVP (M4+ w planie). FR-4 (T-18), FR-5 (T-19), FR-6 (T-20) i NFR-4 (T-21) są już wdrożone. |
+| Rate limiting współdzielony (np. Bucket4j z magazynem w Redisie) lub okno przesuwne | Dopiero przy wielu instancjach backendu albo gdy skoki 2× limit na granicy okna staną się problemem. Za reverse proxy najpierw `server.forward-headers-strategy`. |
 | Pełny docker-compose (backend + frontend na nginx) | Gdy chcesz uruchamiać całość jednym poleceniem lub ćwiczyć Dockerfile. |
 | Cache przekierowań (Caffeine in-process; Redis dopiero przy wielu instancjach) | Gdy pomiar NFR-1 pokaże problem – na tej skali raczej nie wystąpi. Uwaga: licznik nadal musi trafiać do bazy. |
 | Sprzątanie wygasłych linków (`@Scheduled`) | Po FR-5, gdy tabela zacznie rosnąć. |
@@ -463,4 +493,4 @@ Ochrona `main` (ustawienia GitHub, ręcznie): wymagane zielone oba joby i PR prz
 
 ---
 
-_Wygenerowane przez agenta architect, 2026-12-03 (aktualizacja po T-23)._
+_Wygenerowane przez agenta architect, 2026-12-03 (aktualizacja po T-21)._

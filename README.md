@@ -237,6 +237,7 @@ databaseChangeLog:
 
 ### Ekran główny
 - Pole tekstowe na długi URL i przycisk **„Skróć”**.
+- Pola opcjonalne (alias, data wygaśnięcia) w zwijanej sekcji **„Więcej opcji”**, domyślnie zwiniętej; błąd w tych polach ją rozwija.
 - Walidacja po stronie klienta: puste pole albo niepoprawny format URL.
 - Stan ładowania podczas wysyłania żądania.
 - Po sukcesie: krótki link jako klikalny odnośnik i przycisk **„Kopiuj”** (Clipboard API) z potwierdzeniem „Skopiowano!”.

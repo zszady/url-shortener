@@ -116,6 +116,23 @@ describe('App', () => {
     expect(alert).toHaveTextContent('The provided URL is invalid');
   });
 
+  it('shows a rate limit message with the wait time after a 429', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(
+        JSON.stringify({ title: 'Too Many Requests', status: 429, detail: 'Too many requests, please try again later' }),
+        { status: 429, headers: { 'Content-Type': 'application/problem+json', 'Retry-After': '59' } },
+      ),
+    );
+    render(<App />);
+
+    await user.type(screen.getByLabelText('Adres URL'), 'https://example.com{Enter}');
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Za dużo prób. Spróbuj ponownie za 59 s.');
+    expect(alert).toHaveTextContent('Too many requests, please try again later');
+  });
+
   it('sends the custom alias and shows the link with it', async () => {
     const user = userEvent.setup();
     const withAlias = { ...created, code: 'moj-link', shortUrl: 'http://localhost:8080/moj-link' };

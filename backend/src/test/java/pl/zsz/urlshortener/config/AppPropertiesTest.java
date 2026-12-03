@@ -6,6 +6,8 @@ import org.springframework.boot.context.properties.bind.validation.BindValidatio
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.annotation.Configuration;
 
+import java.time.Duration;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 class AppPropertiesTest {
@@ -68,6 +70,35 @@ class AppPropertiesTest {
 						.getFailure().rootCause()
 						.isInstanceOf(BindValidationException.class)
 						.hasMessageContaining("baseUrl"));
+	}
+
+	@Test
+	void shouldBindRateLimitAndDefaultToThirtyPerMinute() {
+		contextRunner
+				.withPropertyValues("app.base-url=http://localhost:8080",
+						"app.rate-limit.requests=5", "app.rate-limit.window=30s")
+				.run(context -> assertThat(context.getBean(AppProperties.class).rateLimit())
+						.isEqualTo(new AppProperties.RateLimit(5, Duration.ofSeconds(30))));
+		contextRunner
+				.withPropertyValues("app.base-url=http://localhost:8080")
+				.run(context -> assertThat(context.getBean(AppProperties.class).rateLimit())
+						.isEqualTo(new AppProperties.RateLimit(30, Duration.ofMinutes(1))));
+	}
+
+	@Test
+	void shouldFailStartupWhenRateLimitIsNotPositive() {
+		contextRunner
+				.withPropertyValues("app.base-url=http://localhost:8080", "app.rate-limit.requests=0")
+				.run(context -> assertThat(context).hasFailed()
+						.getFailure().rootCause()
+						.isInstanceOf(BindValidationException.class)
+						.hasMessageContaining("requests"));
+		contextRunner
+				.withPropertyValues("app.base-url=http://localhost:8080", "app.rate-limit.window=0s")
+				.run(context -> assertThat(context).hasFailed()
+						.getFailure().rootCause()
+						.isInstanceOf(BindValidationException.class)
+						.hasMessageContaining("window"));
 	}
 
 	@Configuration(proxyBeanMethods = false)

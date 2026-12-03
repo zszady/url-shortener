@@ -7,6 +7,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import pl.zsz.urlshortener.config.AppProperties;
 import pl.zsz.urlshortener.exception.InvalidUrlException;
 
+import java.time.Duration;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThatCode;
@@ -119,7 +120,7 @@ class UrlPolicyTest {
 
 	private static AppProperties properties(String baseUrl) {
 		return new AppProperties(baseUrl, new AppProperties.Code(7), new AppProperties.Cors(List.of()),
-				new AppProperties.Alias(List.of()));
+				new AppProperties.Alias(List.of()), new AppProperties.RateLimit(30, Duration.ofMinutes(1)));
 	}
 
 }

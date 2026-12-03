@@ -5,6 +5,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import pl.zsz.urlshortener.config.AppProperties;
 
+import java.time.Duration;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -75,7 +76,8 @@ class RandomBase62CodeGeneratorTest {
 				"http://localhost:8080",
 				new AppProperties.Code(length),
 				new AppProperties.Cors(List.of("http://localhost:5173")),
-				new AppProperties.Alias(List.of()));
+				new AppProperties.Alias(List.of()),
+				new AppProperties.RateLimit(30, Duration.ofMinutes(1)));
 		return new RandomBase62CodeGenerator(properties);
 	}
 

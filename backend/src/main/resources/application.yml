@@ -34,6 +34,10 @@ app:
       - index
       - favicon
       - robots
+  rate-limit:
+    # NFR-4: max POST /api/urls per client IP within one window (Duration format: 30s, 1m, 1h).
+    requests: ${APP_RATE_LIMIT_REQUESTS:30}
+    window: ${APP_RATE_LIMIT_WINDOW:1m}
 
 management:
   endpoints:

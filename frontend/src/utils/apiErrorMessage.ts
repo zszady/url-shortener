@@ -15,6 +15,13 @@ export const CODE_GENERATION_MESSAGE = 'Nie udało się wygenerować kodu, spró
 export const ALIAS_TAKEN_MESSAGE = 'Ten alias jest już zajęty, wybierz inny.';
 export const INVALID_ALIAS_API_MESSAGE = 'Podany alias jest niedozwolony, wybierz inny.';
 export const INVALID_EXPIRES_AT_API_MESSAGE = 'Podana data wygaśnięcia jest nieprawidłowa.';
+export const RATE_LIMIT_MESSAGE = 'Za dużo prób. Spróbuj ponownie za chwilę.';
+
+function rateLimitMessage(retryAfterSeconds: number | undefined): string {
+  return retryAfterSeconds === undefined
+    ? RATE_LIMIT_MESSAGE
+    : `Za dużo prób. Spróbuj ponownie za ${retryAfterSeconds} s.`;
+}
 
 const STATUS_MESSAGES: Record<number, string> = {
   400: INVALID_URL_API_MESSAGE,
@@ -42,6 +49,11 @@ function singleErrorField(error: ApiError): FormField | null {
 export function toDisplayError(error: unknown): DisplayError {
   if (!(error instanceof ApiError)) {
     return { message: UNEXPECTED_RESPONSE_MESSAGE };
+  }
+  // The status alone is enough here, so 429 is recognised even without a ProblemDetail body.
+  if (error.status === 429) {
+    const message = rateLimitMessage(error.retryAfterSeconds);
+    return error.source === 'problem' ? { message, detail: error.detail } : { message };
   }
   // Client-generated messages are already in Polish.
   if (error.source === 'client') {

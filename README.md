@@ -169,6 +169,7 @@ Response `200 OK`:
 | `409` | alias zajęty (FR-4) | `Alias is already taken` |
 | `400` | `expiresAt` w przeszłości / równe „teraz” albo po `9999-12-31T23:59:59Z` (FR-5) | `The provided expiration date is invalid` + `errors: [{"field":"expiresAt", ...}]` |
 | `400` | zły lub pusty JSON, także `expiresAt` bez strefy lub w złym formacie | `Malformed request body` |
+| `429` | przekroczony limit tworzenia linków z jednego IP (NFR-4); nagłówek `Retry-After` podaje liczbę sekund do końca okna | `Too many requests, please try again later` |
 | `503` | 5 kolizji kodu z rzędu (R-4) | `Could not generate a unique code, please try again` |
 | `500` | nieoczekiwany błąd | `An unexpected error occurred` |
 
@@ -255,7 +256,7 @@ databaseChangeLog:
 | NFR-1  | **Wydajność:** przekierowanie < 50 ms (p95) lokalnie. |
 | NFR-2  | **Bezpieczeństwo:** akceptowane tylko schematy `http`/`https` (blokada `javascript:`, `data:`, `file:` itp.). |
 | NFR-3  | **Bezpieczeństwo:** brak przekierowań na własną domenę skracacza (pętle). |
-| NFR-4  | **Rate limiting** *(po MVP)*: limit tworzenia linków z jednego IP, np. 30/min. |
+| NFR-4  | **Rate limiting** *(po MVP)*: limit tworzenia linków (`POST /api/urls`) z jednego IP, domyślnie 30/min (okno stałe, w pamięci). IP pochodzi z adresu połączenia; nagłówek `X-Forwarded-For` jest ignorowany. Za reverse proxy trzeba skonfigurować zaufane proxy (`server.forward-headers-strategy`), inaczej wszyscy klienci dzielą jeden limit. |
 | NFR-5  | **CORS:** w trybie dev dozwolony tylko origin frontendu. |
 | NFR-6  | **Konfiguracja:** dane do bazy i bazowy URL aplikacji w zmiennych środowiskowych, nie w kodzie. |
 | NFR-7  | **Logowanie:** strukturalne logi z informacją o tworzeniu linków i błędach. |
@@ -334,6 +335,8 @@ Ustawienie zmiennej w PowerShell przed `bootRun`: `$env:APP_BASE_URL = "http://l
 | `DB_PASSWORD`      | `postgres`                                     | Hasło (tylko lokalnie!)   |
 | `APP_BASE_URL`     | `http://localhost:8080`                        | Prefiks krótkich linków; jego host (i port dla localhost) blokuje pętle (R-2) |
 | `APP_CORS_ALLOWED_ORIGINS` | `http://localhost:5173`                | Originy dopuszczone przez CORS dla `/api/**`, kilka rozdzielonych przecinkiem (NFR-5) |
+| `APP_RATE_LIMIT_REQUESTS` | `30`                                       | Ile linków można utworzyć z jednego IP w jednym oknie (NFR-4) |
+| `APP_RATE_LIMIT_WINDOW` | `1m`                                         | Długość okna limitu (format `Duration` Springa, np. `30s`, `1m`) |
 | `SPRING_PROFILES_ACTIVE` | (brak)                                      | `prod` włącza logi JSON (format logstash); bez profilu logi są czytelne |
 
 ## 11. Testy

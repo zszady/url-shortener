@@ -5,9 +5,9 @@ WORKDIR /workspace
 COPY gradlew settings.gradle build.gradle ./
 COPY gradle gradle
 RUN chmod +x gradlew
-# Dependencies in a separate layer: changing src/ does not re-download them.
-RUN --mount=type=cache,target=/root/.gradle ./gradlew --no-daemon dependencies > /dev/null
 COPY src src
+# Gradle cache mount: the Gradle distribution and dependencies are downloaded once and reused between builds.
+# bootJar (not build) produces a single executable jar and does not run tests.
 RUN --mount=type=cache,target=/root/.gradle ./gradlew --no-daemon bootJar
 
 # Runtime stage: JRE only, non-root user. No secrets here: they come from environment variables at run time.

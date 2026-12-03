@@ -315,7 +315,7 @@ Są dwa tryby:
 - **Całość w Dockerze**: jedno polecenie, bez Javy i Node na komputerze. Dobre do uruchomienia i pokazania aplikacji.
 - **Tryb deweloperski**: w Dockerze jest tylko baza, a backend i frontend działają lokalnie z hot reloadem. Dobre do pisania kodu.
 
-Oba tryby czytają dane logowania do bazy z pliku `.env`, więc zacznij od niego.
+Oba tryby biorą dane logowania do bazy (`DB_USER`, `DB_PASSWORD`) z pliku `.env`, więc zacznij od niego. `docker compose` czyta cały plik, a `bootRun` tylko te dwie zmienne.
 
 ### Plik `.env` (raz, przed pierwszym uruchomieniem)
 ```bash
@@ -372,7 +372,7 @@ Frontend w trybie dev przekazuje `/api` do `http://localhost:8080` (proxy Vite).
 
 Ustawienie zmiennej w PowerShell przed `bootRun`: `$env:APP_BASE_URL = "http://localhost:8081"`, w bashu: `APP_BASE_URL=http://localhost:8081 ./gradlew bootRun`.
 
-`bootRun` **nie czyta** `.env`. Jeśli w `.env` masz inne dane do bazy niż domyślne `postgres`/`postgres`, ustaw je przed `bootRun`: `$env:DB_USER = "..."; $env:DB_PASSWORD = "..."` (PowerShell) albo w Run Configuration w IntelliJ (pole *Environment variables*).
+`bootRun` bierze `DB_USER` i `DB_PASSWORD` z `.env` (fragment `tasks.named('bootRun')` w `backend/build.gradle`), więc łączy się z bazą z tymi samymi danymi co compose. Pozostałe wartości z `.env` (np. `APP_BASE_URL` z portem 8088) dotyczą tylko Dockera i do `bootRun` nie trafiają. Zmienna ustawiona w terminalu albo w Run Configuration w IntelliJ ma pierwszeństwo przed `.env`. Bez `.env` `bootRun` używa domyślnych `postgres`/`postgres`. Uruchomienie aplikacji przyciskiem ▶ na klasie `main` w IntelliJ (bez Gradle) **nie czyta** `.env`: wpisz wtedy `DB_USER` i `DB_PASSWORD` w Run Configuration (pole *Environment variables*).
 
 ### Zmienne środowiskowe
 

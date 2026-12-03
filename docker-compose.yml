@@ -58,6 +58,8 @@ services:
     depends_on:
       backend:
         condition: service_healthy
+        # nginx resolves "backend" to an IP only at startup; restart it when the backend container is recreated.
+        restart: true
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/ > /dev/null || exit 1"]
       interval: 10s

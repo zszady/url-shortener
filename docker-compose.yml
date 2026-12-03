@@ -1,15 +1,20 @@
-# Local development database. Backend and frontend run outside Docker (see README).
+# Full local stack (UI + API + short links on http://localhost:8088):
+#   cp .env.example .env    # then fill in DB_USER and DB_PASSWORD
+#   docker compose up -d --build
+# Database only, for development with bootRun + npm run dev:
+#   docker compose up -d postgres
+# Secrets come only from .env / environment variables; compose refuses to start without them.
 services:
   postgres:
     image: postgres:16
     container_name: urlshortener-postgres
     environment:
       POSTGRES_DB: urlshortener
-      # Same variables as the backend uses; defaults are local-only values from README.
-      POSTGRES_USER: ${DB_USER:-postgres}
-      POSTGRES_PASSWORD: ${DB_PASSWORD:-postgres}
+      POSTGRES_USER: ${DB_USER:?Set DB_USER in .env (see .env.example)}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env (see .env.example)}
     ports:
-      - "5432:5432"
+      # For bootRun on the host. Bound to localhost only, not visible in the local network.
+      - "127.0.0.1:5432:5432"
     volumes:
       - postgres-data:/var/lib/postgresql/data
     healthcheck:
@@ -19,6 +24,45 @@ services:
       timeout: 5s
       retries: 10
       start_period: 10s
+    restart: unless-stopped
+
+  backend:
+    build: ./backend
+    # Not published on the host: the only way in is through nginx (frontend), which matters for rate limiting.
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/urlshortener
+      DB_USER: ${DB_USER:?Set DB_USER in .env (see .env.example)}
+      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env (see .env.example)}
+      # Address seen by the browser, not http://backend:8080: short links and the NFR-3 loop check use it.
+      APP_BASE_URL: ${APP_BASE_URL:-http://localhost:8088}
+      APP_CORS_ALLOWED_ORIGINS: ${APP_BASE_URL:-http://localhost:8088}
+      APP_RATE_LIMIT_REQUESTS: ${APP_RATE_LIMIT_REQUESTS:-30}
+      APP_RATE_LIMIT_WINDOW: ${APP_RATE_LIMIT_WINDOW:-1m}
+      # Take the client IP from X-Forwarded-For set by nginx (trusted: private Docker network only).
+      SERVER_FORWARD_HEADERS_STRATEGY: native
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8080/actuator/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+    restart: unless-stopped
+
+  frontend:
+    build: ./frontend
+    ports:
+      - "127.0.0.1:${APP_PORT:-8088}:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/ > /dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
     restart: unless-stopped
 
 volumes:
